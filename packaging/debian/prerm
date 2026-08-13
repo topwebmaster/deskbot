@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+
+# User-scoped config and audit data are not removed by package lifecycle hooks.
+exit 0

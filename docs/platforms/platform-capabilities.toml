@@ -1,0 +1,68 @@
+schema_version = 1
+
+[[environment]]
+id = "ubuntu-26.04-gnome-50-wayland-amd64"
+os = "Ubuntu 26.04"
+desktop = "GNOME 50"
+session = "wayland"
+architecture = "amd64"
+
+[[capability]]
+id = "windows.enumerate"
+environment = "ubuntu-26.04-gnome-50-wayland-amd64"
+status = "experimental"
+mechanism = "Meta.Display via dev.deskbot.Shell1"
+limitations = "Not live-verified yet"
+quality = "unavailable"
+evidence_test_id = "DB-GNOME-001"
+last_verified = "2026-08-13"
+
+[[capability]]
+id = "windows.xwayland"
+environment = "ubuntu-26.04-gnome-50-wayland-amd64"
+status = "unsupported"
+mechanism = "No released binding"
+limitations = "Deterministic XWayland spike and live E2E pending"
+quality = "unavailable"
+evidence_test_id = "DB-XWAYLAND-001"
+last_verified = "2026-08-13"
+
+[[capability]]
+id = "applications.snap-firefox-a11y"
+environment = "ubuntu-26.04-gnome-50-wayland-amd64"
+status = "unsupported"
+mechanism = "No authoritative mapping evidence"
+limitations = "May be promoted only after live Snap Firefox binding evidence"
+quality = "unavailable"
+evidence_test_id = "DB-SNAP-001"
+last_verified = "2026-08-13"
+
+[[capability]]
+id = "a11y.bind_authoritative"
+environment = "ubuntu-26.04-gnome-50-wayland-amd64"
+status = "experimental"
+mechanism = "Meta.Window a11y-dbus-name and a11y-object-path"
+limitations = "Toolkit-dependent"
+quality = "authoritative"
+evidence_test_id = "DB-BIND-001"
+last_verified = "2026-08-13"
+
+[[capability]]
+id = "launcher.xdg"
+environment = "ubuntu-26.04-gnome-50-wayland-amd64"
+status = "experimental"
+mechanism = "GDesktopAppInfo/GAppInfo"
+limitations = "Readiness is coordinated separately"
+quality = "authoritative"
+evidence_test_id = "DB-LAUNCH-001"
+last_verified = "2026-08-13"
+
+[[capability]]
+id = "package.deb"
+environment = "ubuntu-26.04-gnome-50-wayland-amd64"
+status = "experimental"
+mechanism = "Tauri Debian bundle plus package overlay"
+limitations = "Clean-install evidence pending"
+quality = "authoritative"
+evidence_test_id = "DB-PACK-001"
+last_verified = "2026-08-13"

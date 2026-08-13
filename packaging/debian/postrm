@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+
+# No user-bus actions are valid from a package maintainer script.
+exit 0

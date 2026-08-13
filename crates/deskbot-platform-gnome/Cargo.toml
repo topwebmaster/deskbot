@@ -1,0 +1,18 @@
+[package]
+name = "deskbot-platform-gnome"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+deskbot-platform = { path = "../deskbot-platform" }
+deskbot-protocol = { path = "../deskbot-protocol" }
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+zbus.workspace = true
+
+[lints]
+workspace = true

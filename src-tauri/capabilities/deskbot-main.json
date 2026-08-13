@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "deskbot-main",
+  "description": "Minimal capability set for the local Deskbot window.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

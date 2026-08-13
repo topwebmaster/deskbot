@@ -1,0 +1,72 @@
+---
+title: Threat model
+status: normative
+version: 1
+---
+
+# Threat model
+
+## Claims and non-claims
+
+Deskbot prevents an MCP client from observing or acting on applications outside
+explicit policy, prevents stale or invented actions, and contains a faulty
+accessibility provider to its application worker. It does not isolate the user
+from root or an arbitrary malicious process already running as the same Unix
+UID. Socket mode and peer credentials prevent cross-user access, not same-user
+sandbox escape.
+
+Protected assets are desktop content, action authority, application-launch
+authority, policy integrity, audit integrity, availability of unrelated apps,
+and privacy of blocked windows, protected values, and sensitive input.
+
+## Trust boundaries
+
+```mermaid
+flowchart LR
+    Model["Untrusted MCP client"] --> Agent["Agent IPC boundary"]
+    Panel["Untrusted WebView text"] --> Control["Restricted control IPC"]
+    Agent --> Core["Policy, refs, audit gate"]
+    Control --> Core
+    Core --> Worker["Killable per-app AT-SPI worker"]
+    Core --> Platform["Desktop platform adapter"]
+    Worker --> App["Untrusted accessibility provider"]
+    Platform --> Desktop["Desktop compositor/session"]
+```
+
+The model, application UI text, AT-SPI provider, malformed local socket peer,
+and WebView content are untrusted. The policy/ref/audit core is trusted. A
+platform adapter is trusted only to report evidence; its claims are validated
+and ambiguity still fails closed.
+
+## Abuse cases and controls
+
+| Threat | Required controls | Negative evidence |
+|---|---|---|
+| Spoofed window/class/title | Strong selector plus conjunctive evidence; separate accessibility binding | One mismatched selector and ambiguous rules grant nothing |
+| PID reuse or backend restart | Process lifetime evidence, platform epoch, window lifetime | Old ref cannot dispatch after either change |
+| Client invents or mutates action | In-memory opaque-ref registry binds exact semantic target | Unknown ref and action-kind substitution fail |
+| Protected value disclosure | Never call value reader; redacted zeroizing input | Sentinel absent from every output/sink |
+| Prompt injection in UI | Treat names/titles/values as bounded untrusted data | UI text cannot reach policy, shell, or tool dispatch |
+| Hung/malformed AT-SPI provider | Per-call deadline, hard traversal limits, killable per-app worker, circuit breaker | One fixture fails without delaying a second app |
+| Lock race | Only confirmed unlocked permits work; purge refs/cache on any other state | Concurrent lock prevents dispatch and yields new refs after unlock |
+| Audit unavailable | Durable redacted intent before dispatch | Failing sink leaves side-effect counter unchanged |
+| Target enumeration oracle | Blocked and unknown share response and model-visible behavior | Direct probes are indistinguishable |
+| Synthetic-input escalation | Keyboard/pointer/coordinate operations absent from internal and public types | Schema/type tests cannot construct them |
+
+## Residual risks
+
+- Desktop and accessibility APIs can report stale or incomplete evidence;
+  ambiguity and unsupported states reduce functionality rather than relaxing
+  checks.
+- Timing can never be perfectly identical across all local failures. Deskbot
+  removes target-specific labels/data and avoids deliberate per-app timing
+  differences; it does not claim side-channel resistance against same-UID code.
+- Audit outcome recording can fail after a side effect has already been
+  dispatched. The durable intent remains, the result becomes an operational
+  integrity failure, and callers must not infer that the effect was rolled back.
+- Zeroization reduces accidental retention but cannot prove removal of prior OS,
+  allocator, provider, or client copies.
+
+Any change to these claims, trust boundaries, semantic-only action set, lock
+gate, identity strength, audit ordering, or protected-value handling requires a
+security ADR/RFC and new negative evidence in the same change.

@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+
+# Deliberately do not contact a user bus or enable the user unit, GNOME Shell
+# extension, or accessibility. Integration is enabled only from the panel after
+# explicit user consent.
+exit 0

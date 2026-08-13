@@ -1,0 +1,9 @@
+{
+  "uuid": "deskbot@deskbot",
+  "name": "Deskbot Window Provider",
+  "description": "Exports a bounded GNOME Shell window inventory to the local Deskbot daemon.",
+  "shell-version": ["50"],
+  "session-modes": ["user"],
+  "version": 1,
+  "url": "https://example.invalid/deskbot"
+}

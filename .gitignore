@@ -1,0 +1,13 @@
+/target/
+/.worktrees/
+/.deskbot-git/
+**/node_modules/
+**/dist/
+**/.vite/
+*.tsbuildinfo
+ui/vite.config.js
+ui/vite.config.d.ts
+**/__pycache__/
+src-tauri/gen/
+*.deb
+*.log

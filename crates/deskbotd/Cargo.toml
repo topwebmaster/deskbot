@@ -1,0 +1,17 @@
+[package]
+name = "deskbotd"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+deskbot-platform = { path = "../deskbot-platform" }
+deskbot-protocol = { path = "../deskbot-protocol" }
+serde_json.workspace = true
+rustix.workspace = true
+tokio.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true

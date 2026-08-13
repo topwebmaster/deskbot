@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://deskbot.dev/schemas/mcp-tools-v1.json",
+  "title": "Deskbot MCP v1 tool arguments",
+  "oneOf": [
+    { "$ref": "#/$defs/list_windows" },
+    { "$ref": "#/$defs/get_state" },
+    { "$ref": "#/$defs/interact" },
+    { "$ref": "#/$defs/focus_app" },
+    { "$ref": "#/$defs/launch_app" },
+    { "$ref": "#/$defs/wait" }
+  ],
+  "$defs": {
+    "uuid": { "type": "string", "format": "uuid" },
+    "alias": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+    "window_id": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "list_windows": { "type": "object", "additionalProperties": false },
+    "get_state": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "window_id": { "$ref": "#/$defs/window_id" },
+        "max_depth": { "type": "integer", "minimum": 1, "maximum": 20, "default": 8 },
+        "focused_branch": { "type": "boolean", "default": false }
+      }
+    },
+    "operation": {
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "const": "invoke" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "text"], "properties": { "type": { "const": "set_text" }, "text": { "type": "string", "maxLength": 4096 } } },
+        { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "const": "clear" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "value"], "properties": { "type": { "const": "select" }, "value": { "type": "string", "maxLength": 4096 } } }
+      ]
+    },
+    "interact": {
+      "type": "object", "additionalProperties": false,
+      "required": ["window_id", "generation", "ref", "operation", "idempotency_key"],
+      "properties": {
+        "window_id": { "$ref": "#/$defs/window_id" },
+        "generation": { "type": "integer", "minimum": 0 },
+        "ref": { "type": "string", "minLength": 1, "maxLength": 2048 },
+        "operation": { "$ref": "#/$defs/operation" },
+        "idempotency_key": { "$ref": "#/$defs/uuid" }
+      }
+    },
+    "focus_app": {
+      "type": "object", "additionalProperties": false,
+      "required": ["idempotency_key"],
+      "properties": { "window_id": { "$ref": "#/$defs/window_id" }, "alias": { "$ref": "#/$defs/alias" }, "idempotency_key": { "$ref": "#/$defs/uuid" } },
+      "oneOf": [{ "required": ["window_id"] }, { "required": ["alias"] }]
+    },
+    "launch_app": {
+      "type": "object", "additionalProperties": false,
+      "required": ["alias", "idempotency_key"],
+      "properties": { "alias": { "$ref": "#/$defs/alias" }, "idempotency_key": { "$ref": "#/$defs/uuid" } }
+    },
+    "wait": {
+      "type": "object", "additionalProperties": false,
+      "required": ["window_id", "condition"],
+      "properties": {
+        "window_id": { "$ref": "#/$defs/window_id" },
+        "condition": { "type": "object", "minProperties": 1, "maxProperties": 1 },
+        "timeout_ms": { "type": "integer", "minimum": 1, "maximum": 30000 }
+      }
+    }
+  }
+}

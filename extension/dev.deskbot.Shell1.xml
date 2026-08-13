@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<node>
+  <interface name="dev.deskbot.Shell1">
+    <method name="GetSnapshot">
+      <arg name="snapshot_json" type="s" direction="out"/>
+    </method>
+    <method name="Activate">
+      <arg name="window_id" type="s" direction="in"/>
+      <arg name="focused" type="b" direction="out"/>
+    </method>
+    <signal name="WindowAdded">
+      <arg name="window_json" type="s"/>
+    </signal>
+    <signal name="WindowChanged">
+      <arg name="window_json" type="s"/>
+    </signal>
+    <signal name="WindowRemoved">
+      <arg name="window_id" type="s"/>
+    </signal>
+    <signal name="FocusChanged">
+      <arg name="window_id" type="s"/>
+    </signal>
+    <signal name="InventoryReset">
+      <arg name="provider_epoch" type="s"/>
+      <arg name="revision" type="t"/>
+    </signal>
+  </interface>
+</node>

@@ -1,0 +1,15 @@
+[package]
+name = "deskbot-platform-fake"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+deskbot-platform = { path = "../deskbot-platform" }
+deskbot-protocol = { path = "../deskbot-protocol" }
+tokio.workspace = true
+
+[lints]
+workspace = true
