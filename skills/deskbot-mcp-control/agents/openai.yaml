@@ -1,0 +1,10 @@
+interface:
+  display_name: "Deskbot MCP Control"
+  short_description: "Safe semantic desktop control through Deskbot"
+  default_prompt: "Use $deskbot-mcp-control to inspect and control authorized desktop applications safely."
+dependencies:
+  tools:
+    - type: "mcp"
+      value: "deskbot"
+      description: "Deskbot semantic desktop automation MCP server"
+      transport: "stdio"
