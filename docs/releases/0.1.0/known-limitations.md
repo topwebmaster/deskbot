@@ -9,3 +9,9 @@
   state provider confirms `unlocked`. Full-inventory consent currently has an
   exact operator environment injection for development; the control-panel
   toggle is not wired yet.
+- A GNOME session already running during package installation may not discover
+  the new system extension until logout/login. The installed-host check observed
+  this and does not claim the extension active.
+- On the tested Ubuntu 26.04 user manager, `ProtectClock`, `ProtectKernelLogs`,
+  and `ProtectKernelModules` fail user services at `218/CAPABILITIES`; the unit
+  omits those three directives and retains the independently verified controls.

@@ -1,7 +1,7 @@
 # Package evidence
 
-Status: real local package assembled and inspected; clean-system installation
-and live GNOME acceptance remain pending.
+Status: real local package assembled, inspected, and installed on the development
+Ubuntu 26.04 host; clean-image and full live GNOME acceptance remain pending.
 
 Verified on Ubuntu 26.04 amd64 on 2026-08-13:
 
@@ -25,11 +25,13 @@ Artifact:
 
 ```text
 dist-packages/deskbot_0.1.0_amd64.deb
-size: 2,640,284 bytes
-sha256: ce25857d19d5424f7101031521ece2f4a5580e8058a6c58460f667cfb066d67e
+size: 2,641,594 bytes
+sha256: 9cbdf4fffc8eec61ecc875e524faa9cde79c80985ddd4ef669f15e4bdeec660f
 ```
 
-The package was not installed into the build host because a package build is
-not permission to mutate the host package database. `lintian` was not installed,
-so lintian output is not claimed. This artifact is a development candidate, not
-release evidence from one frozen exact source SHA or a clean target VM.
+The package was installed and then reinstalled after installed-service testing
+identified three user-manager-incompatible hardening directives. The installed
+unit retains the hardening controls verified on this host and starts successfully.
+`lintian` was not installed, so lintian output is not claimed. This artifact is
+a development candidate, not evidence from a clean target VM or a frozen release
+SHA.
