@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://deskbot.dev/schemas/control-status-v1.schema.json",
+  "title": "Deskbot control status v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["daemon", "extension", "accessibility", "session", "mcp", "platform"],
+  "properties": {
+    "daemon": { "$ref": "#/$defs/component" },
+    "extension": { "$ref": "#/$defs/component" },
+    "accessibility": { "$ref": "#/$defs/component" },
+    "session": { "$ref": "#/$defs/component" },
+    "mcp": { "$ref": "#/$defs/component" },
+    "platform": { "type": "string", "maxLength": 256 }
+  },
+  "$defs": {
+    "component": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "detail"],
+      "properties": {
+        "state": {
+          "enum": ["ready", "degraded", "disabled", "unavailable"]
+        },
+        "detail": { "type": "string", "maxLength": 4096 }
+      }
+    }
+  }
+}

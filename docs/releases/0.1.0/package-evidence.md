@@ -21,16 +21,21 @@ Verified on Ubuntu 26.04 amd64 on 2026-08-13:
   including `deskbot_list_applications`;
 - `ldd` resolved all native dependencies of the GUI binary on the build host.
 
-Artifact:
+Final development-host artifact after the status UI, RGBA icon, settings
+lifecycle, control IPC, and phone overflow fix:
 
 ```text
-dist-packages/deskbot_0.1.0_amd64.deb
-size: 3,489,228 bytes
-sha256: 16628ccad7aeb5d228effd101dcab3757e44f403b07424f453ac3b51fbf87d6b
+dist/deskbot_0.1.0_amd64.deb
+size: 3,996,748 bytes
+sha256: b43fab5ecc4241a4bf9a0eb6a77fb4dce9d748ad9324977e0f6ccd841aa7ccba
 ```
 
-This exact rebuilt artifact includes the two-source GNOME/logind session gate
-and was installed with administrator authorization. The package was previously
+This exact rebuilt artifact includes the two-source GNOME/logind session gate,
+the five-component control status and the hicolor PNG/SVG assets. `dpkg-deb`
+showed the three executable entrypoints, GNOME extension, user unit, desktop
+entry and both icon formats with the expected modes. The final package was
+reinstalled on the development host through PolicyKit/apt with administrator
+authorization. The package was previously
 installed and then reinstalled after installed-service testing
 identified three user-manager-incompatible hardening directives. The installed
 unit retains the hardening controls verified on this host and starts successfully.

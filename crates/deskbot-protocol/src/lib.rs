@@ -99,6 +99,35 @@ pub enum SessionState {
     Unknown,
 }
 
+/// Health states exposed only through the local control plane.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ComponentHealthState {
+    Ready,
+    Degraded,
+    Disabled,
+    Unavailable,
+}
+
+/// One operator-visible component of the Deskbot trust chain.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ComponentHealth {
+    pub state: ComponentHealthState,
+    pub detail: String,
+}
+
+/// Privacy-safe control-panel status. No window or application metadata is
+/// included in this response.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ControlStatus {
+    pub daemon: ComponentHealth,
+    pub extension: ComponentHealth,
+    pub accessibility: ComponentHealth,
+    pub session: ComponentHealth,
+    pub mcp: ComponentHealth,
+    pub platform: String,
+}
+
 impl SessionState {
     #[must_use]
     pub const fn permits_model_plane(self) -> bool {

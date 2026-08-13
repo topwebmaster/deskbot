@@ -5,6 +5,7 @@ test -f docs/index.md
 test -f docs/platforms/platform-capabilities.toml
 test -f docs/product/acceptance.md
 python3 -c 'import json; json.load(open("docs/specifications/schemas/mcp-tools.schema.json"))'
+python3 -c 'import json; json.load(open("docs/specifications/schemas/control-status-v1.schema.json"))'
 
 duplicates="$(sed -n 's/^| \(DB-\(FUNC\|SEC\|PERF\|PORT\|PACK\)-[0-9][0-9][0-9]\) |.*/\1/p' docs/product/requirements.md | sort | uniq -d)"
 test -z "$duplicates"

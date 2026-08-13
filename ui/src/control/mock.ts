@@ -27,6 +27,7 @@ export class MockControlClient implements ControlClient {
       extension: { state: "degraded", detail: "GNOME adapter is not connected in preview" },
       accessibility: { state: "disabled", detail: "Explicit consent is required" },
       session: { state: "ready", detail: "Unlocked preview session" },
+      mcp: { state: "degraded", detail: "Preview client is not connected to MCP" },
       platform: "Preview / mock adapter",
     };
   }

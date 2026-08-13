@@ -2,6 +2,8 @@
 Type=Application
 Name=Deskbot
 Name[ru]=Deskbot
+GenericName=Desktop automation settings
+GenericName[ru]=Настройки управления приложениями
 Comment=Local semantic desktop control
 Comment[ru]=Локальное семантическое управление приложениями
 Exec=/usr/bin/deskbot
@@ -9,3 +11,4 @@ Icon=dev.deskbot.Desktop
 Terminal=false
 Categories=Utility;Accessibility;
 StartupNotify=true
+StartupWMClass=dev.deskbot.Desktop

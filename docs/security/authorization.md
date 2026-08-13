@@ -91,3 +91,36 @@ Under the per-window serialization guard, execution order is:
 
 Failure in steps 1–5 guarantees no dispatch. A deadline after step 6 may return
 `OUTCOME_UNKNOWN`; idempotency state prevents blind replay.
+
+## Continuous session gate
+
+The GNOME runtime does not treat a successful point-in-time lock query as a
+durable authorization fact. Five independently registered D-Bus watchers feed
+a private fail-closed publication gate:
+
+- `org.gnome.ScreenSaver.ActiveChanged` from the direct
+  `org.gnome.Shell.ScreenShield` owner;
+- `NameOwnerChanged` for `org.gnome.Shell.ScreenShield`;
+- login1 `PropertiesChanged` signals, including user `Display` and graphical
+  session properties;
+- login1 `PrepareForSleep`;
+- `NameOwnerChanged` for `org.freedesktop.login1`.
+
+All five subscriptions must be active before the gate can publish `Unlocked`.
+An active lock signal publishes `Locked`; sleep/resume publishes
+`Transitioning`; an unlock signal, property change, owner replacement,
+malformed signal, listener termination, or bus loss publishes `Unknown`.
+Neither an unlock signal nor resume can reopen the model plane. Reopening
+requires a new complete ScreenShield plus login1 observation.
+
+Every event increments an internal session epoch even when the externally
+visible state was already closed. A refresh captures the event revision before
+querying and can publish its result only if that revision is unchanged. Thus a
+late `Unlocked` reply cannot overwrite a lock, owner-loss, or sleep event that
+raced the query.
+
+The current daemon must still perform orchestration cleanup using that epoch:
+cancel waits and pre-dispatch work, clear accessibility caches, and bind issued
+references to the session epoch. Until those consumers are wired, the gate is
+security-complete for denying new bounded read requests, but it is not evidence
+that already-dispatched future semantic actions can be forcibly cancelled.

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 export function ScreenHeader({ title, description }: { title: string; description?: string }) {
   return (
     <header className="screen-header">
-      <p className="eyebrow">Deskbot control plane</p>
+      <p className="eyebrow">{document.documentElement.lang === "ru" ? "Контур управления Deskbot" : "Deskbot control plane"}</p>
       <h1>{title}</h1>
       {description && <p>{description}</p>}
     </header>

@@ -31,6 +31,8 @@ install -d -m 0755 \
   "$deskbot_stage/usr/libexec" \
   "$deskbot_stage/usr/lib/systemd/user" \
   "$deskbot_stage/usr/share/applications" \
+  "$deskbot_stage/usr/share/icons/hicolor/512x512/apps" \
+  "$deskbot_stage/usr/share/icons/hicolor/scalable/apps" \
   "$deskbot_stage/usr/share/doc/deskbot" \
   "$deskbot_stage/usr/share/gnome-shell/extensions/deskbot@deskbot"
 
@@ -43,8 +45,9 @@ install -m 0755 "$deskbot_gui" "$deskbot_stage/usr/bin/deskbot"
 install -m 0755 "$deskbot_daemon" "$deskbot_stage/usr/libexec/deskbotd"
 install -m 0755 "$deskbot_mcp" "$deskbot_stage/usr/bin/deskbot-mcp"
 install -m 0644 packaging/systemd/deskbotd.service "$deskbot_stage/usr/lib/systemd/user/deskbotd.service"
-install -m 0644 packaging/systemd/deskbot-identity.service "$deskbot_stage/usr/lib/systemd/user/deskbot-identity.service"
 install -m 0644 packaging/desktop/dev.deskbot.Desktop.desktop "$deskbot_stage/usr/share/applications/dev.deskbot.Desktop.desktop"
+install -m 0644 src-tauri/icons/icon.png "$deskbot_stage/usr/share/icons/hicolor/512x512/apps/dev.deskbot.Desktop.png"
+install -m 0644 src-tauri/icons/icon.svg "$deskbot_stage/usr/share/icons/hicolor/scalable/apps/dev.deskbot.Desktop.svg"
 install -m 0755 packaging/debian/postinst "$deskbot_stage/DEBIAN/postinst"
 install -m 0755 packaging/debian/prerm "$deskbot_stage/DEBIAN/prerm"
 install -m 0755 packaging/debian/postrm "$deskbot_stage/DEBIAN/postrm"

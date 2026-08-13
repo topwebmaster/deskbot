@@ -17,7 +17,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Deskbot",
+        "title": "Deskbot — Settings",
         "width": 1120,
         "height": 760,
         "minWidth": 680,
@@ -31,6 +31,7 @@
   "bundle": {
     "active": true,
     "targets": ["deb"],
+    "icon": ["icons/icon.png"],
     "category": "Utility",
     "shortDescription": "Local semantic desktop control for MCP clients",
     "longDescription": "Deskbot exposes explicitly allowlisted application interfaces through semantic accessibility APIs.",

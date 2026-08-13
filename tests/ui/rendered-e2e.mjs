@@ -23,8 +23,25 @@ try {
     const overflow = await page.evaluate(() => ({
       width: document.documentElement.scrollWidth,
       client: document.documentElement.clientWidth,
+      offenders: [...document.querySelectorAll("body *")]
+        .filter((element) =>
+          element.getBoundingClientRect().right > document.documentElement.clientWidth + 1
+          || element.scrollWidth > element.clientWidth + 1
+        )
+        .slice(0, 8)
+        .map((element) => ({
+          tag: element.tagName,
+          className: element.className,
+          right: Math.round(element.getBoundingClientRect().right),
+          width: Math.round(element.getBoundingClientRect().width),
+          scrollWidth: element.scrollWidth,
+          clientWidth: element.clientWidth,
+        })),
     }));
-    assert.ok(overflow.width <= overflow.client + 1, `${viewport.name} horizontally overflows`);
+    assert.ok(
+      overflow.width <= overflow.client + 1,
+      `${viewport.name} horizontally overflows: ${JSON.stringify(overflow)}`,
+    );
     assert.deepEqual(errors, [], `${viewport.name} console errors`);
     await page.screenshot({
       path: `/tmp/deskbot-ui-${viewport.name}.png`,

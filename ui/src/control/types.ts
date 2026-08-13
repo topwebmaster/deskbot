@@ -11,6 +11,7 @@ export interface DeskbotStatus {
   readonly extension: ComponentHealth;
   readonly accessibility: ComponentHealth;
   readonly session: ComponentHealth;
+  readonly mcp: ComponentHealth;
   readonly platform: string;
   readonly focusedAllowedApp?: string;
   readonly snapshotNodeCount?: number;

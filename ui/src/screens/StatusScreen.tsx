@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ControlClient, DeskbotStatus } from "../control";
 import type { TranslationKey } from "../i18n";
+import { Icon } from "../icons";
 import { ErrorState, ScreenHeader } from "./shared";
 
 interface Props {
@@ -29,21 +30,35 @@ export function StatusScreen({ client, t }: Props) {
 
   return (
     <section>
-      <ScreenHeader title={t("status")} description={t("mockNotice")} />
+      <ScreenHeader title={t("status")} description={t("statusDescription")} />
       {error && <ErrorState message={error} />}
       {!status ? <p>{t("loading")}</p> : (
-        <div className="status-grid">
-          {(["daemon", "extension", "accessibility", "session"] as const).map((key) => (
-            <article className="status-card" key={key}>
-              <div className={`status-dot ${status[key].state}`} aria-hidden="true" />
-              <div><h2>{t(key)}</h2><strong>{status[key].state}</strong><p>{status[key].detail}</p></div>
-            </article>
+        <>
+          <div className="status-summary" data-state={status.session.state}>
+            <Icon name={status.session.state} />
+            <div>
+              <strong>{t(status.session.state)}</strong>
+              <span>{t("statusSummary")}</span>
+            </div>
+          </div>
+          <ol className="status-chain" aria-label={t("componentChain")}>
+          {(["daemon", "extension", "accessibility", "session", "mcp"] as const).map((key) => (
+            <li className={`status-step ${status[key].state}`} key={key}>
+              <div className="component-icon"><Icon name={key} /></div>
+              <div className="status-copy">
+                <p className="step-label">{t(key)}</p>
+                <h2>{t(status[key].state)}</h2>
+                <p>{status[key].detail}</p>
+              </div>
+              <div className="state-icon" title={t(status[key].state)}><Icon name={status[key].state} /></div>
+            </li>
           ))}
-          <article className="status-card wide"><div><h2>{t("platform")}</h2><p>{status.platform}</p></div></article>
-        </div>
+          </ol>
+          <div className="platform-strip"><span>{t("platform")}</span><strong>{status.platform}</strong></div>
+        </>
       )}
       <div className="consent-card">
-        <div><h2>{t("enable")}</h2><p>{t("enableWarning")}</p></div>
+        <div><p className="step-label">{t("explicitConsent")}</p><h2>{t("enable")}</h2><p>{t("enableWarning")}</p></div>
         <button type="button" onClick={() => void enable()}>{t("enable")}</button>
       </div>
       {enablement && <p className="result-banner" role="status">{enablement}</p>}

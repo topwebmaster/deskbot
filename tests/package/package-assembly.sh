@@ -20,11 +20,6 @@ dpkg-deb --contents "$deskbot_test_deb" | grep -F './usr/bin/deskbot' >/dev/null
 dpkg-deb --contents "$deskbot_test_deb" | grep -F './usr/bin/deskbot-mcp' >/dev/null
 dpkg-deb --contents "$deskbot_test_deb" | grep -F './usr/libexec/deskbotd' >/dev/null
 dpkg-deb --contents "$deskbot_test_deb" | grep -F './usr/lib/systemd/user/deskbotd.service' >/dev/null
-dpkg-deb --contents "$deskbot_test_deb" | grep -F './usr/lib/systemd/user/deskbot-identity.service' >/dev/null
-if dpkg-deb --contents "$deskbot_test_deb" | grep -F './usr/lib/systemd/user/deskbot-identity.socket' >/dev/null; then
-  echo 'identity helper package must not contain a socket activation unit' >&2
-  exit 1
-fi
 dpkg-deb --contents "$deskbot_test_deb" | grep -F './usr/share/gnome-shell/extensions/deskbot@deskbot/metadata.json' >/dev/null
 
 deskbot_root_mode=$(dpkg-deb --contents "$deskbot_test_deb" | awk '$6 == "./" { print $1 }')

@@ -755,10 +755,13 @@ dependencies = [
 name = "deskbot-desktop"
 version = "0.1.0"
 dependencies = [
+ "deskbot-protocol",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]
@@ -821,13 +824,18 @@ dependencies = [
 name = "deskbotd"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "deskbot-core",
  "deskbot-platform",
+ "deskbot-platform-gnome",
  "deskbot-protocol",
  "gio 0.21.5",
  "rustix",
+ "serde",
  "serde_json",
+ "thiserror 2.0.20",
  "tokio",
+ "toml 0.9.12+spec-1.1.0",
  "uuid",
  "zbus",
 ]

@@ -1,13 +1,17 @@
 //! Local Deskbot IPC listeners and orchestration boundary.
 
 mod application_catalog;
+mod config;
 mod session;
+mod window_inventory;
 
 use deskbot_core::{CatalogDisclosure, PolicySet};
+use deskbot_platform_gnome::DbusShellApi;
 use deskbot_protocol::{
-    DeskbotError, ErrorCode, IPC_VERSION, IpcRequest, IpcResponse, Plane, ResultEnvelope,
-    SessionState, framing,
+    ComponentHealth, ComponentHealthState, ControlStatus, DeskbotError, ErrorCode, IPC_VERSION,
+    IpcRequest, IpcResponse, Plane, ResultEnvelope, SessionState, framing,
 };
+use gio::prelude::SettingsExt;
 use rustix::process::geteuid;
 use serde_json::Value;
 use session::{GnomeSessionObserver, SessionObserver};
@@ -23,6 +27,7 @@ use tokio::{
     sync::Semaphore,
     time::{Duration, timeout},
 };
+use window_inventory::{InventoryError, WindowInventory};
 
 pub const AGENT_SOCKET_NAME: &str = "deskbot.sock";
 pub const CONTROL_SOCKET_NAME: &str = "deskbot-control.sock";
@@ -48,23 +53,24 @@ pub async fn serve(paths: RuntimePaths) -> io::Result<()> {
             .ok()
             .as_deref(),
     );
-    let policy = PolicySet::new(Vec::new())
-        .map_err(|error| io::Error::other(format!("default policy is invalid: {error}")))?;
+    let policy = config::load_policy(config::config_path().as_deref()).ok();
     serve_with_state(
         paths,
         Arc::new(DaemonState {
             policy,
             disclosure,
-            session_observer: Arc::new(GnomeSessionObserver),
+            session_observer: Arc::new(GnomeSessionObserver::new()),
+            windows: Arc::new(WindowInventory::production()),
         }),
     )
     .await
 }
 
 struct DaemonState {
-    policy: PolicySet,
+    policy: Option<PolicySet>,
     disclosure: CatalogDisclosure,
     session_observer: Arc<dyn SessionObserver>,
+    windows: Arc<WindowInventory>,
 }
 
 async fn serve_with_state(paths: RuntimePaths, state: Arc<DaemonState>) -> io::Result<()> {
@@ -187,10 +193,10 @@ async fn dispatch(request: IpcRequest, listener_plane: Plane, state: &DaemonStat
         && request.meta.deadline_unix_ms > now_ms();
     // Do not cache a prior Unlocked result. Every agent/model-plane request
     // obtains a fresh answer, and any query failure is Unknown/fail-closed.
-    let session_state = if valid_contract
-        && request.plane == Plane::Agent
-        && request.method.starts_with("deskbot_")
-    {
+    let needs_session_state = (request.plane == Plane::Agent
+        && request.method.starts_with("deskbot_"))
+        || (request.plane == Plane::Control && request.method == "status");
+    let session_state = if valid_contract && needs_session_state {
         state.session_observer.refresh_state().await
     } else {
         SessionState::Unknown
@@ -213,6 +219,20 @@ async fn dispatch(request: IpcRequest, listener_plane: Plane, state: &DaemonStat
             "desktop session is not confirmed unlocked",
             false,
         )
+    } else if request.plane == Plane::Agent
+        && request.method.starts_with("deskbot_")
+        && state.policy.is_none()
+    {
+        failure(
+            ErrorCode::ConfigInvalid,
+            "Deskbot authorization configuration is invalid",
+            false,
+        )
+    } else if request.plane == Plane::Control && request.method == "status" {
+        serde_json::to_value(control_status(session_state).await).map_or_else(
+            |_| failure(ErrorCode::InternalError, "status encoding failed", false),
+            ResultEnvelope::success,
+        )
     } else if request.method == "deskbot_list_applications" {
         if !request.params.is_null()
             && request
@@ -226,7 +246,10 @@ async fn dispatch(request: IpcRequest, listener_plane: Plane, state: &DaemonStat
                 false,
             )
         } else {
-            match application_catalog::list_applications(&state.policy, state.disclosure) {
+            match application_catalog::list_applications(
+                state.policy.as_ref().expect("policy checked above"),
+                state.disclosure,
+            ) {
                 Ok(output) => serde_json::to_value(output).map_or_else(
                     |_| failure(ErrorCode::InternalError, "catalog encoding failed", false),
                     ResultEnvelope::success,
@@ -234,6 +257,40 @@ async fn dispatch(request: IpcRequest, listener_plane: Plane, state: &DaemonStat
                 Err(_) => failure(
                     ErrorCode::InternalError,
                     "application catalog is unavailable",
+                    false,
+                ),
+            }
+        }
+    } else if request.method == "deskbot_list_windows" {
+        if !request.params.is_null()
+            && request
+                .params
+                .as_object()
+                .is_none_or(|parameters| !parameters.is_empty())
+        {
+            failure(
+                ErrorCode::InternalError,
+                "window inventory does not accept filter arguments",
+                false,
+            )
+        } else {
+            match state
+                .windows
+                .list(state.policy.as_ref().expect("policy checked above"))
+                .await
+            {
+                Ok(output) => serde_json::to_value(output).map_or_else(
+                    |_| failure(ErrorCode::InternalError, "window encoding failed", false),
+                    ResultEnvelope::success,
+                ),
+                Err(InventoryError::Platform(_)) => failure(
+                    ErrorCode::PlatformUnavailable,
+                    "desktop window provider is unavailable",
+                    true,
+                ),
+                Err(InventoryError::AmbiguousPolicy) => failure(
+                    ErrorCode::AmbiguousTarget,
+                    "authorization policy matches ambiguously",
                     false,
                 ),
             }
@@ -249,6 +306,75 @@ async fn dispatch(request: IpcRequest, listener_plane: Plane, state: &DaemonStat
     IpcResponse {
         request_id: request.meta.request_id,
         result,
+    }
+}
+
+async fn control_status(session_state: SessionState) -> ControlStatus {
+    let extension = if DbusShellApi::connect().await.is_ok() {
+        health(ComponentHealthState::Ready, "GNOME extension is connected")
+    } else {
+        health(
+            ComponentHealthState::Unavailable,
+            "GNOME extension is not connected",
+        )
+    };
+    let accessibility = if accessibility_enabled() {
+        health(
+            ComponentHealthState::Ready,
+            "Desktop accessibility is enabled",
+        )
+    } else {
+        health(
+            ComponentHealthState::Disabled,
+            "Desktop accessibility is disabled",
+        )
+    };
+    let session = match session_state {
+        SessionState::Unlocked => health(
+            ComponentHealthState::Ready,
+            "Desktop session is confirmed unlocked",
+        ),
+        SessionState::Locked => health(
+            ComponentHealthState::Disabled,
+            "Desktop session is locked; model access is closed",
+        ),
+        SessionState::Transitioning => health(
+            ComponentHealthState::Degraded,
+            "Desktop session is changing; model access is closed",
+        ),
+        SessionState::Unknown => health(
+            ComponentHealthState::Unavailable,
+            "Desktop session state cannot be confirmed; model access is closed",
+        ),
+    };
+    ControlStatus {
+        daemon: health(ComponentHealthState::Ready, "Control socket is responding"),
+        extension,
+        accessibility,
+        session,
+        mcp: health(
+            ComponentHealthState::Ready,
+            "Local MCP agent socket is accepting connections",
+        ),
+        platform: "Ubuntu 26.04 / GNOME 50 / Wayland".into(),
+    }
+}
+
+fn accessibility_enabled() -> bool {
+    let Some(source) = gio::SettingsSchemaSource::default() else {
+        return false;
+    };
+    let Some(schema) = source.lookup("org.gnome.desktop.interface", true) else {
+        return false;
+    };
+    gio::Settings::new_full(&schema, None::<&gio::SettingsBackend>, None)
+        .boolean("toolkit-accessibility")
+}
+
+fn health(state: ComponentHealthState, detail: &str) -> ComponentHealth {
+    ComponentHealth {
+        state,
+        detail: detail.into(),
     }
 }
 
@@ -279,9 +405,10 @@ mod tests {
 
     fn state(disclosure: CatalogDisclosure, session_state: SessionState) -> DaemonState {
         DaemonState {
-            policy: PolicySet::new(Vec::new()).unwrap(),
+            policy: Some(PolicySet::new(Vec::new()).unwrap()),
             disclosure,
             session_observer: Arc::new(SequenceObserver::new([session_state])),
+            windows: Arc::new(WindowInventory::production()),
         }
     }
 
@@ -290,9 +417,10 @@ mod tests {
         session_states: impl IntoIterator<Item = SessionState>,
     ) -> DaemonState {
         DaemonState {
-            policy: PolicySet::new(Vec::new()).unwrap(),
+            policy: Some(PolicySet::new(Vec::new()).unwrap()),
             disclosure,
             session_observer: Arc::new(SequenceObserver::new(session_states)),
+            windows: Arc::new(WindowInventory::production()),
         }
     }
 
@@ -332,6 +460,31 @@ mod tests {
             response.result.error.unwrap().code,
             ErrorCode::InternalError
         );
+    }
+
+    #[tokio::test]
+    async fn control_status_remains_available_when_model_plane_is_closed() {
+        let request_id = Uuid::new_v4();
+        let response = dispatch(
+            IpcRequest {
+                meta: RequestMeta {
+                    request_id,
+                    protocol_version: IPC_VERSION,
+                    deadline_unix_ms: u64::MAX,
+                },
+                plane: Plane::Control,
+                method: "status".into(),
+                params: Value::Null,
+            },
+            Plane::Control,
+            &state(CatalogDisclosure::AuthorizedOnly, SessionState::Unknown),
+        )
+        .await;
+        assert!(response.result.ok);
+        let status: ControlStatus = serde_json::from_value(response.result.data.unwrap()).unwrap();
+        assert_eq!(status.daemon.state, ComponentHealthState::Ready);
+        assert_eq!(status.mcp.state, ComponentHealthState::Ready);
+        assert_eq!(status.session.state, ComponentHealthState::Unavailable);
     }
 
     #[tokio::test]

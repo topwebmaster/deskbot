@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { controlClient, type Locale } from "./control";
 import { translate, type TranslationKey } from "./i18n";
+import { DeskbotMark, Icon } from "./icons";
 import { ConnectionsScreen } from "./screens/ConnectionsScreen";
 import { LogsScreen } from "./screens/LogsScreen";
 import { PermissionsScreen } from "./screens/PermissionsScreen";
@@ -24,7 +25,7 @@ export function App() {
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand">
-          <span className="brand-mark" aria-hidden="true">D</span>
+          <DeskbotMark />
           <div>
             <strong>Deskbot</strong>
             <p>{t("appSubtitle")}</p>
@@ -38,6 +39,7 @@ export function App() {
               onClick={() => setScreen(item)}
               type="button"
             >
+              <Icon className="nav-icon" name={item} />
               {t(item)}
             </button>
           ))}
@@ -56,6 +58,7 @@ export function App() {
         {screen === "connections" && <ConnectionsScreen client={controlClient} t={t} />}
         {screen === "logs" && <LogsScreen client={controlClient} t={t} />}
         <button className="refresh" type="button" onClick={() => setReload((value) => value + 1)}>
+          <Icon name="refresh" />
           {t("retry")}
         </button>
       </main>

@@ -35,9 +35,18 @@ Shell 50.1 on 2026-08-13. Clean-image acceptance remains pending.
   `deskbot-mcp-control` skill is installed and validates under
   `/home/ram/.agents/skills`.
 
-The GNOME extension files are present in the system extension directory, but
-the already-running Shell session has not discovered this previously unknown
-local extension. A force-installed user copy was also not rescanned;
-`ReloadExtension` is unsupported in GNOME 50. This is narrower than remote EGO
-installation, which normally registers without logout. No unsafe Wayland Shell
-restart was attempted and the extension is not claimed active.
+- The rebuilt panel launched as the installed `/usr/bin/deskbot`, created one
+  focused `Deskbot — Settings` window, and a second launch reused that process.
+  The control request used by the panel returned `ok=true` with `ready` for
+  daemon, GNOME extension, accessibility, session and MCP. Agent and control
+  sockets were owned by the current user with mode `0600`.
+- Installed and release hashes matched for `/usr/bin/deskbot`,
+  `/usr/bin/deskbot-mcp`, and `/usr/libexec/deskbotd` before the final CSS-only
+  panel rebuild; the final package was then reinstalled.
+
+After a normal user-session restart, GNOME Shell 50.1 discovered the system
+extension. `gnome-extensions info deskbot@deskbot` reports `Enabled: Yes` and
+`State: ACTIVE`; the private Shell D-Bus snapshot and focus activation were
+verified. A module already loaded by Shell may retain its previous JavaScript
+code across disable/enable; the package contains the corrected source and no
+unsafe Wayland Shell restart was attempted.

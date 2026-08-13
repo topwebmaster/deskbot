@@ -37,3 +37,35 @@ test("browser preview selects mock while Tauri uses typed invoke adapter", async
   assert.match(boundary, /MockControlClient/);
   assert.match(boundary, /TauriControlClient/);
 });
+
+test("status is an explicit five-component trust chain", async () => {
+  const status = await read("ui/src/screens/StatusScreen.tsx");
+  for (const component of ["daemon", "extension", "accessibility", "session", "mcp"]) {
+    assert.match(status, new RegExp(`\\"${component}\\"`));
+  }
+  assert.match(status, /status-chain/);
+  assert.match(status, /status\[key\]\.state/);
+});
+
+test("desktop, bundle and tray use a real Deskbot icon", async () => {
+  const config = JSON.parse(await read("src-tauri/tauri.conf.json"));
+  const desktop = await read("packaging/desktop/dev.deskbot.Desktop.desktop");
+  const packaging = await read("packaging/build-deb.sh");
+  const runtime = await read("src-tauri/src/main.rs");
+  assert.deepEqual(config.bundle.icon, ["icons/icon.png"]);
+  assert.match(desktop, /^Icon=dev\.deskbot\.Desktop$/m);
+  assert.match(packaging, /hicolor\/512x512\/apps\/dev\.deskbot\.Desktop\.png/);
+  assert.match(runtime, /default_window_icon\(\)/);
+  assert.match(runtime, /tray\.icon\(icon\.clone\(\)\)/);
+  assert.match(runtime, /on_tray_icon_event/);
+  assert.match(runtime, /MouseButton::Left/);
+});
+
+test("settings lifecycle keeps one recoverable window", async () => {
+  const runtime = await read("src-tauri/src/main.rs");
+  assert.match(runtime, /deskbot-settings\.sock/);
+  assert.match(runtime, /show_settings/);
+  assert.match(runtime, /window\.unminimize\(\)/);
+  assert.match(runtime, /TrayAvailability/);
+  assert.match(runtime, /command == \*b"show\\n"/);
+});
