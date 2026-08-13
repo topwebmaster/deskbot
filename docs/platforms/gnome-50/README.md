@@ -29,7 +29,9 @@ remain daemon responsibilities.
 
 GNOME metadata is evidence, not authorization:
 
-- `desktop_id` comes from `Shell.WindowTracker`;
+- `desktop_id` comes from `Shell.WindowTracker` only when it identifies an XDG
+  desktop entry. Shell's transient `window:<sequence>` fallback is private
+  compositor state and is normalized to null rather than published as identity;
 - GTK application ID, WM class and sandboxed application ID come from Mutter;
 - PID is revalidated by the daemon against process start time, executable, UID,
   cgroup and sandbox evidence before model-visible access or side effects;

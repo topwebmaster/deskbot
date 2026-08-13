@@ -32,6 +32,15 @@ function optionalString(value) {
     return typeof value === 'string' && value.length > 0 ? value : null;
 }
 
+function desktopId(app) {
+    const id = optionalString(safeCall(() => app?.get_id()));
+    // Shell.WindowTracker creates transient `window:<sequence>` applications
+    // while it cannot associate a window with a desktop entry. That value is
+    // a private Shell identity, not an XDG desktop ID, so publishing it as
+    // desktop_id would turn an unknown field into false identity evidence.
+    return id?.startsWith('window:') ? null : id;
+}
+
 function safeCall(callback, fallback = null) {
     try {
         return callback();
@@ -232,7 +241,7 @@ export default class DeskbotExtension extends Extension {
             workspace: Number.isInteger(workspace) ? workspace : null,
             minimized: Boolean(safeCall(() => window.minimized, false)),
             focused: global.display.focus_window === window,
-            desktop_id: optionalString(safeCall(() => app?.get_id())),
+            desktop_id: desktopId(app),
             gtk_application_id: optionalString(safeCall(() => window.get_gtk_application_id())),
             wm_class: optionalString(safeCall(() => window.get_wm_class())),
             sandboxed_app_id: optionalString(safeCall(() => window.get_sandboxed_app_id())),

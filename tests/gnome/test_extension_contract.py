@@ -59,6 +59,11 @@ class ExtensionContractTest(unittest.TestCase):
         ):
             self.assertIn(f"{field}:", source)
 
+    def test_transient_shell_application_id_is_not_desktop_identity(self) -> None:
+        source = (EXTENSION / "extension.js").read_text()
+        self.assertIn("id?.startsWith('window:') ? null : id", source)
+        self.assertIn("desktop_id: desktopId(app)", source)
+
 
 if __name__ == "__main__":
     unittest.main()

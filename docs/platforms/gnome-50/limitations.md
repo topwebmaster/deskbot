@@ -9,6 +9,10 @@
   extension disappearance is additionally treated as platform unavailable.
 - `Meta.Window.get_client_type()` distinguishes native Wayland from X11 clients
   hosted by XWayland. It does not prove accessibility support.
+- `Shell.WindowTracker` can initially return a transient `window:<sequence>`
+  application ID for a native Wayland window. Deskbot treats it as unknown,
+  not as a desktop ID; later title or focus events do not imply that a desktop
+  entry association will become available.
 - Snap Firefox and other sandboxed or multi-process applications can expose no
   usable AT-SPI tree or an ambiguous top-level. They must return unsupported or
   ambiguous; no coordinate click, screenshot, OCR, XTest or synthetic input
