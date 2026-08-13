@@ -11,6 +11,13 @@ window class alone, PID alone, or client-provided native handle. Authorization
 precedes accessibility binding, traversal, cache population, wait registration,
 focus, launch result disclosure, and every side effect.
 
+Application catalog disclosure has two server-selected scopes. The
+deny-by-default `authorized_only` scope shows only visible GIO entries carrying
+an unambiguous active `launch` grant. The broader `installed_inventory` scope
+requires separate explicit user consent through the control plane. That consent
+is metadata disclosure only: it grants no launch, window read, focus,
+accessibility traversal, or action authority. The model cannot request a scope.
+
 ## Policy validation
 
 Aliases are unique ASCII identifiers matching
@@ -23,6 +30,13 @@ requires `read`; `launch` requires a configured desktop ID resolved by GIO.
 The complete candidate configuration is validated before publication. Any
 invalid rule rejects the whole candidate set. The previous policy is not used
 as a silent fallback because the operator may believe a revocation succeeded.
+
+For a disclosed application, `launch_alias` is present only when exactly one
+active rule grants `launch` for the internal canonical desktop ID. The model
+still launches only by that alias through `deskbot_launch_app`; learning a name,
+generic name, or description never creates authority. Desktop IDs and selector
+evidence remain internal. More than one launch rule for the same desktop ID is
+ambiguous and closes catalog disclosure rather than selecting one alias.
 
 ## Matching and ambiguity
 
@@ -57,6 +71,11 @@ owner loss, daemon restart, window replacement, or snapshot generation change
 invalidates the affected refs before model-plane work resumes. Revocation is
 published atomically, cancels waits, clears unauthorized cache entries, and
 removes windows before the control response acknowledges success.
+
+Inventory-consent revocation follows the same atomic publication rule: it
+increments `policy_epoch` and returns the effective catalog scope to
+`authorized_only` before the control response succeeds. A catalog response is
+derived under one policy epoch and never mixes old and new alias decisions.
 
 ## Side-effect order
 

@@ -16,7 +16,8 @@ UID. Socket mode and peer credentials prevent cross-user access, not same-user
 sandbox escape.
 
 Protected assets are desktop content, action authority, application-launch
-authority, policy integrity, audit integrity, availability of unrelated apps,
+authority, installed-application inventory, policy integrity, audit integrity,
+availability of unrelated apps,
 and privacy of blocked windows, protected values, and sensitive input.
 
 ## Trust boundaries
@@ -51,6 +52,8 @@ and ambiguity still fails closed.
 | Lock race | Only confirmed unlocked permits work; purge refs/cache on any other state | Concurrent lock prevents dispatch and yields new refs after unlock |
 | Audit unavailable | Durable redacted intent before dispatch | Failing sink leaves side-effect counter unchanged |
 | Target enumeration oracle | Blocked and unknown share response and model-visible behavior | Direct probes are indistinguishable |
+| Installed-software profiling | Server-selected authorized-only default; separate consent for installed inventory; bounded GIO-visible entries | Default scope omits ungranted entries and yields no total installed count |
+| Desktop-entry injection/leakage | Display fields remain untrusted data; desktop IDs, commands, paths, argv, URI, environment, actions, categories, icons, and raw entry text are absent | Malicious fixture cannot add fields or influence launch, policy, or tool dispatch |
 | Synthetic-input escalation | Keyboard/pointer/coordinate operations absent from internal and public types | Schema/type tests cannot construct them |
 
 ## Residual risks

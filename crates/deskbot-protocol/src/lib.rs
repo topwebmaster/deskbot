@@ -132,6 +132,52 @@ pub struct ListWindowsOutput {
     pub focused_window_id: Option<String>,
 }
 
+/// Amount of the desktop application catalog disclosed to the model plane.
+///
+/// `InstalledInventory` must only be emitted after the user has explicitly
+/// enabled application-inventory disclosure through the control plane.  The
+/// fail-closed/default scope is `AuthorizedOnly`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ApplicationCatalogScope {
+    /// Only applications already represented by model-plane policy are shown.
+    AuthorizedOnly,
+    /// User-visible installed applications are shown after explicit consent.
+    InstalledInventory,
+}
+
+/// Privacy-bounded description of a user-visible desktop application.
+///
+/// This deliberately has no desktop-entry identifier, executable, path,
+/// command line, URI, environment, native handle, or package metadata.
+/// `launch_alias` is present only when policy permits model-plane launch and is
+/// the only value accepted by `deskbot_launch_app`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PublicApplication {
+    /// Localized display name from the desktop application catalog.
+    pub name: String,
+    /// Optional localized generic application class, such as "Text Editor".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub generic_name: Option<String>,
+    /// Optional localized, bounded human-readable summary.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// Policy alias accepted by the launch tool, absent without launch grant.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub launch_alias: Option<String>,
+}
+
+/// Bounded desktop-application catalog returned to the model plane.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ListApplicationsOutput {
+    /// User-visible applications safe to disclose under `scope`.
+    pub applications: Vec<PublicApplication>,
+    /// Effective server-side disclosure scope; clients cannot select it.
+    pub scope: ApplicationCatalogScope,
+    /// False when the platform catalog could not be enumerated completely.
+    pub complete: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum SemanticOperation {
@@ -223,5 +269,29 @@ mod tests {
         });
         assert!(!result.ok);
         assert!(result.data.is_none());
+    }
+
+    #[test]
+    fn public_application_never_serializes_native_launch_metadata() {
+        let application = PublicApplication {
+            name: "Calculator".into(),
+            generic_name: Some("Calculator".into()),
+            description: None,
+            launch_alias: Some("calculator".into()),
+        };
+        let value = serde_json::to_value(application).unwrap();
+        assert_eq!(value["launch_alias"], "calculator");
+        for forbidden in [
+            "desktop_id",
+            "executable",
+            "path",
+            "command",
+            "argv",
+            "uri",
+            "environment",
+            "native_handle",
+        ] {
+            assert!(value.get(forbidden).is_none(), "leaked field: {forbidden}");
+        }
     }
 }

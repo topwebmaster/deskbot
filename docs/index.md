@@ -11,7 +11,7 @@ testing, operations, and release documentation.
 
 - [Product requirements](product/requirements.md) and [acceptance traceability](product/acceptance.md)
 - [Architecture overview](architecture/overview.md), [boundaries](architecture/boundaries.md), [platform SPI](architecture/platform-adapter.md), and [window/accessibility binding](architecture/window-a11y-binding.md)
-- [MCP API](specifications/mcp-api.md), [MCP tool schema](specifications/schemas/mcp-tools.schema.json), [IPC](specifications/agent-ipc.md), [errors](specifications/errors.md), and [configuration](specifications/configuration.md)
+- [MCP API](specifications/mcp-api.md), [installed application inventory](specifications/installed-applications.md), [MCP tool schema](specifications/schemas/mcp-tools.schema.json), [IPC](specifications/agent-ipc.md), [errors](specifications/errors.md), and [configuration](specifications/configuration.md)
 - [Threat model](security/threat-model.md), [authorization](security/authorization.md), and [privacy](security/privacy-and-redaction.md)
 - [Porting guide](platforms/porting-guide.md), [backend template](platforms/backend-template.md), and [capability matrix](platforms/capability-matrix.md)
 - [Architecture decisions](decisions/README.md)

@@ -1,7 +1,11 @@
 //! Local Deskbot IPC listeners and orchestration boundary.
 
+mod application_catalog;
+
+use deskbot_core::{CatalogDisclosure, PolicySet};
 use deskbot_protocol::{
-    DeskbotError, ErrorCode, IPC_VERSION, IpcRequest, IpcResponse, Plane, ResultEnvelope, framing,
+    DeskbotError, ErrorCode, IPC_VERSION, IpcRequest, IpcResponse, Plane, ResultEnvelope,
+    SessionState, framing,
 };
 use rustix::process::geteuid;
 use serde_json::Value;
@@ -37,6 +41,34 @@ impl RuntimePaths {
 }
 
 pub async fn serve(paths: RuntimePaths) -> io::Result<()> {
+    let disclosure = application_catalog::disclosure_from_operator_value(
+        std::env::var(application_catalog::DISCLOSURE_ENV)
+            .ok()
+            .as_deref(),
+    );
+    let policy = PolicySet::new(Vec::new())
+        .map_err(|error| io::Error::other(format!("default policy is invalid: {error}")))?;
+    serve_with_state(
+        paths,
+        Arc::new(DaemonState {
+            policy,
+            disclosure,
+            // The platform session provider must positively establish Unlocked.
+            // Startup and provider loss remain fail-closed.
+            session_state: SessionState::Unknown,
+        }),
+    )
+    .await
+}
+
+#[derive(Debug)]
+struct DaemonState {
+    policy: PolicySet,
+    disclosure: CatalogDisclosure,
+    session_state: SessionState,
+}
+
+async fn serve_with_state(paths: RuntimePaths, state: Arc<DaemonState>) -> io::Result<()> {
     validate_runtime_dir(
         paths
             .agent_socket
@@ -47,8 +79,8 @@ pub async fn serve(paths: RuntimePaths) -> io::Result<()> {
     let agent = bind_socket(&paths.agent_socket, expected_uid)?;
     let control = bind_socket(&paths.control_socket, expected_uid)?;
     tokio::try_join!(
-        accept_loop(agent, Plane::Agent, expected_uid),
-        accept_loop(control, Plane::Control, expected_uid)
+        accept_loop(agent, Plane::Agent, expected_uid, state.clone()),
+        accept_loop(control, Plane::Control, expected_uid, state)
     )?;
     Ok(())
 }
@@ -92,7 +124,12 @@ fn bind_socket(path: &Path, expected_uid: u32) -> io::Result<UnixListener> {
     Ok(listener)
 }
 
-async fn accept_loop(listener: UnixListener, plane: Plane, expected_uid: u32) -> io::Result<()> {
+async fn accept_loop(
+    listener: UnixListener,
+    plane: Plane,
+    expected_uid: u32,
+    state: Arc<DaemonState>,
+) -> io::Result<()> {
     let permits = Arc::new(Semaphore::new(64));
     loop {
         let (stream, _) = listener.accept().await?;
@@ -100,9 +137,10 @@ async fn accept_loop(listener: UnixListener, plane: Plane, expected_uid: u32) ->
             drop(stream);
             continue;
         };
+        let state = state.clone();
         tokio::spawn(async move {
             let _permit = permit;
-            if let Err(error) = handle_connection(stream, plane, expected_uid).await {
+            if let Err(error) = handle_connection(stream, plane, expected_uid, &state).await {
                 eprintln!("deskbotd: rejected IPC connection: {error}");
             }
         });
@@ -113,6 +151,7 @@ async fn handle_connection(
     mut stream: UnixStream,
     plane: Plane,
     expected_uid: u32,
+    state: &DaemonState,
 ) -> io::Result<()> {
     let credentials = stream.peer_cred()?;
     if credentials.uid() != expected_uid {
@@ -132,7 +171,7 @@ async fn handle_connection(
         else {
             return Ok(());
         };
-        let response = dispatch(request, plane);
+        let response = dispatch(request, plane, state);
         framing::write_frame(&mut stream, &response)
             .await
             .map_err(io::Error::other)?;
@@ -143,7 +182,7 @@ async fn handle_connection(
     ))
 }
 
-fn dispatch(request: IpcRequest, listener_plane: Plane) -> IpcResponse {
+fn dispatch(request: IpcRequest, listener_plane: Plane, state: &DaemonState) -> IpcResponse {
     let result = if request.meta.protocol_version != IPC_VERSION || request.plane != listener_plane
     {
         failure(ErrorCode::InternalError, "unsupported IPC contract", false)
@@ -153,6 +192,39 @@ fn dispatch(request: IpcRequest, listener_plane: Plane) -> IpcResponse {
             "request deadline elapsed before dispatch",
             false,
         )
+    } else if request.method == "deskbot_list_applications"
+        && !state.session_state.permits_model_plane()
+    {
+        failure(
+            ErrorCode::SessionLocked,
+            "desktop session is not confirmed unlocked",
+            false,
+        )
+    } else if request.method == "deskbot_list_applications" {
+        if !request.params.is_null()
+            && request
+                .params
+                .as_object()
+                .is_none_or(|parameters| !parameters.is_empty())
+        {
+            failure(
+                ErrorCode::InternalError,
+                "application catalog does not accept scope or filter arguments",
+                false,
+            )
+        } else {
+            match application_catalog::list_applications(&state.policy, state.disclosure) {
+                Ok(output) => serde_json::to_value(output).map_or_else(
+                    |_| failure(ErrorCode::InternalError, "catalog encoding failed", false),
+                    ResultEnvelope::success,
+                ),
+                Err(_) => failure(
+                    ErrorCode::InternalError,
+                    "application catalog is unavailable",
+                    false,
+                ),
+            }
+        }
     } else {
         // The orchestration components replace this fail-closed default.
         failure(
@@ -191,6 +263,14 @@ mod tests {
     use deskbot_protocol::{IpcRequest, RequestMeta};
     use uuid::Uuid;
 
+    fn state(disclosure: CatalogDisclosure) -> DaemonState {
+        DaemonState {
+            policy: PolicySet::new(Vec::new()).unwrap(),
+            disclosure,
+            session_state: SessionState::Unlocked,
+        }
+    }
+
     #[test]
     fn wrong_plane_is_rejected() {
         let request_id = Uuid::new_v4();
@@ -206,12 +286,96 @@ mod tests {
                 params: Value::Null,
             },
             Plane::Agent,
+            &state(CatalogDisclosure::AuthorizedOnly),
         );
         assert_eq!(response.request_id, request_id);
         assert_eq!(
             response.result.error.unwrap().code,
             ErrorCode::InternalError
         );
+    }
+
+    #[test]
+    fn catalog_scope_cannot_be_selected_by_ipc_arguments() {
+        let request_id = Uuid::new_v4();
+        let response = dispatch(
+            IpcRequest {
+                meta: RequestMeta {
+                    request_id,
+                    protocol_version: IPC_VERSION,
+                    deadline_unix_ms: u64::MAX,
+                },
+                plane: Plane::Agent,
+                method: "deskbot_list_applications".into(),
+                params: serde_json::json!({"scope": "installed_inventory"}),
+            },
+            Plane::Agent,
+            &state(CatalogDisclosure::InstalledInventory),
+        );
+        assert_eq!(response.request_id, request_id);
+        assert_eq!(
+            response.result.error.unwrap().code,
+            ErrorCode::InternalError
+        );
+    }
+
+    #[test]
+    fn application_catalog_fails_closed_until_session_is_confirmed_unlocked() {
+        let mut unknown = state(CatalogDisclosure::InstalledInventory);
+        unknown.session_state = SessionState::Unknown;
+        let response = dispatch(
+            IpcRequest {
+                meta: RequestMeta {
+                    request_id: Uuid::new_v4(),
+                    protocol_version: IPC_VERSION,
+                    deadline_unix_ms: u64::MAX,
+                },
+                plane: Plane::Agent,
+                method: "deskbot_list_applications".into(),
+                params: serde_json::json!({}),
+            },
+            Plane::Agent,
+            &unknown,
+        );
+        assert_eq!(
+            response.result.error.unwrap().code,
+            ErrorCode::SessionLocked
+        );
+    }
+
+    #[test]
+    fn unlocked_inventory_dispatches_the_real_gio_provider() {
+        let response = dispatch(
+            IpcRequest {
+                meta: RequestMeta {
+                    request_id: Uuid::new_v4(),
+                    protocol_version: IPC_VERSION,
+                    deadline_unix_ms: u64::MAX,
+                },
+                plane: Plane::Agent,
+                method: "deskbot_list_applications".into(),
+                params: serde_json::json!({}),
+            },
+            Plane::Agent,
+            &state(CatalogDisclosure::InstalledInventory),
+        );
+        assert!(response.result.ok, "GIO catalog dispatch failed");
+        let data = response.result.data.unwrap();
+        assert_eq!(data["scope"], "installed_inventory");
+        assert!(data["applications"].is_array());
+        for application in data["applications"].as_array().unwrap() {
+            let object = application.as_object().unwrap();
+            assert!(object.keys().all(|key| matches!(
+                key.as_str(),
+                "name" | "generic_name" | "description" | "launch_alias"
+            )));
+            for forbidden in ["desktop_id", "executable", "command", "argv", "environment"] {
+                assert!(
+                    !object.contains_key(forbidden),
+                    "catalog leaked {forbidden}"
+                );
+            }
+        }
     }
 
     #[test]

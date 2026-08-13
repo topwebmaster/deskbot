@@ -16,14 +16,17 @@ Verified on Ubuntu 26.04 amd64 on 2026-08-13:
 - the package lifecycle/static suite passed 3/3;
 - an extracted packaged `/usr/bin/deskbot-mcp` completed the JSON-RPC
   `initialize` handshake with stdout remaining protocol-only;
+- after adding installed-application discovery, the package was rebuilt and
+  its extracted MCP entrypoint advertised the additive seven-tool registry,
+  including `deskbot_list_applications`;
 - `ldd` resolved all native dependencies of the GUI binary on the build host.
 
 Artifact:
 
 ```text
 dist-packages/deskbot_0.1.0_amd64.deb
-size: 2,595,950 bytes
-sha256: eb14cae647dbe8d3a5d91e395e1b70739e51ddda234719f30a1a75be34a397e2
+size: 2,640,284 bytes
+sha256: ce25857d19d5424f7101031521ece2f4a5580e8058a6c58460f667cfb066d67e
 ```
 
 The package was not installed into the build host because a package build is

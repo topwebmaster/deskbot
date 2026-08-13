@@ -17,7 +17,8 @@ use tokio::{
 use uuid::Uuid;
 
 const MCP_VERSION: &str = "2025-06-18";
-const TOOLS: [&str; 6] = [
+const TOOLS: [&str; 7] = [
+    "deskbot_list_applications",
     "deskbot_list_windows",
     "deskbot_get_state",
     "deskbot_interact",
@@ -71,7 +72,7 @@ pub async fn handle_message(request: Value) -> Option<Value> {
             "protocolVersion": MCP_VERSION,
             "capabilities": { "tools": { "listChanged": false } },
             "serverInfo": { "name": "deskbot", "version": env!("CARGO_PKG_VERSION") },
-            "instructions": "Only allowlisted desktop targets are visible. Actions are semantic and may fail closed."
+            "instructions": "Application inventory is disclosed only when enabled by the user; launch remains restricted to returned policy aliases. Only allowlisted desktop targets are visible. Actions are semantic and may fail closed."
         }),
         "ping" => json!({}),
         "tools/list" => json!({ "tools": tool_descriptors() }),
@@ -104,7 +105,7 @@ fn validate_arguments(name: &str, arguments: &Value) -> Result<(), &'static str>
         .as_object()
         .ok_or("tool arguments must be an object")?;
     let allowed: &[&str] = match name {
-        "deskbot_list_windows" => &[],
+        "deskbot_list_applications" | "deskbot_list_windows" => &[],
         "deskbot_get_state" => &["window_id", "max_depth", "focused_branch"],
         "deskbot_interact" => &[
             "window_id",
@@ -128,7 +129,7 @@ fn validate_arguments(name: &str, arguments: &Value) -> Result<(), &'static str>
             .filter(|value| !value.is_empty())
     };
     match name {
-        "deskbot_list_windows" => {}
+        "deskbot_list_applications" | "deskbot_list_windows" => {}
         "deskbot_get_state" => {
             if object.get("window_id").is_some() && string("window_id").is_none() {
                 return Err("window_id must be a non-empty string");
@@ -339,6 +340,13 @@ pub fn tool_descriptors() -> Vec<Value> {
     let window_id = json!({ "type": "string", "minLength": 1, "maxLength": 256 });
     vec![
         descriptor(
+            "deskbot_list_applications",
+            "List user-visible desktop applications within the inventory scope explicitly enabled by the user. Results contain display metadata and an optional authorized launch alias, never executable paths, commands, argv, URI, environment, native handles, or desktop-entry identifiers.",
+            object(json!({}), &[]),
+            true,
+            true,
+        ),
+        descriptor(
             "deskbot_list_windows",
             "List only windows authorized for model read access.",
             object(json!({}), &[]),
@@ -435,13 +443,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn exposes_exactly_six_names() {
+    fn exposes_additive_v1_application_catalog_tool() {
         let tools = tool_descriptors();
         let names: Vec<_> = tools
             .iter()
             .map(|tool| tool["name"].as_str().unwrap())
             .collect();
         assert_eq!(names, TOOLS);
+        assert_eq!(tools.len(), 7);
+        assert_eq!(names[0], "deskbot_list_applications");
     }
 
     #[tokio::test]
@@ -476,5 +486,28 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn application_catalog_accepts_no_model_selected_scope_or_native_metadata() {
+        assert!(validate_arguments("deskbot_list_applications", &json!({})).is_ok());
+        for forbidden in [
+            "scope",
+            "desktop_id",
+            "path",
+            "command",
+            "argv",
+            "uri",
+            "environment",
+        ] {
+            assert!(
+                validate_arguments(
+                    "deskbot_list_applications",
+                    &json!({ forbidden: "attacker-selected" })
+                )
+                .is_err(),
+                "accepted forbidden application catalog argument: {forbidden}"
+            );
+        }
     }
 }

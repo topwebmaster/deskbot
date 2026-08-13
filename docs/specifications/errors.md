@@ -30,3 +30,13 @@ target is addressed (for example, while saving an allowlist rule). For any
 model-plane request that names or implies a target, missing, blocked, weakly
 identified, revoked, and unknown targets all return `TARGET_UNAVAILABLE` with
 indistinguishable fields. This prevents target-existence and policy oracles.
+
+Application catalog enumeration adds no model-plane error code. Disabled broad
+inventory consent selects the `authorized_only` scope and may return an empty
+successful list; it is not an error and reveals neither installed count nor
+blocked entries. Invalid configuration, non-unlocked session, unavailable GIO
+provider, deadline/rate limit, and unexpected normalization failures map to the
+existing `CONFIG_INVALID`, `SESSION_LOCKED`, `PLATFORM_UNAVAILABLE`,
+`DEADLINE_EXCEEDED`, `RATE_LIMITED`, and `INTERNAL_ERROR` codes respectively,
+with no partial catalog. An error never authorizes filesystem, process, window,
+or package-manager fallback.

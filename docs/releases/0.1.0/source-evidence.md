@@ -18,7 +18,11 @@ Verified on 2026-08-13:
 - rendered browser navigation, RU/EN switch and no horizontal overflow passed at 1280x800, 820x1180 and 390x844;
 - package lifecycle/static layout: 3 tests passed, and the same assembler then
   produced a package containing the real release binaries;
-- MCP stdio smoke returned initialize and exactly six tools with JSON-RPC-only stdout;
+- MCP stdio smoke returned initialize and the additive seven-tool registry with
+  JSON-RPC-only stdout;
+- the installed-application catalog contract, bounded portable normalization,
+  GIO `should_show` enumeration, model-selected-scope rejection, session gate,
+  and wire redaction tests passed; a host GIO dispatch smoke also passed;
 - documentation contract script passed.
 
 An independent security review then caused the following contract fixes before

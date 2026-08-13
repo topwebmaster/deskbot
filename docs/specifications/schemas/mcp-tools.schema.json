@@ -4,6 +4,7 @@
   "title": "Deskbot MCP v1 tool arguments",
   "oneOf": [
     { "$ref": "#/$defs/list_windows" },
+    { "$ref": "#/$defs/list_applications" },
     { "$ref": "#/$defs/get_state" },
     { "$ref": "#/$defs/interact" },
     { "$ref": "#/$defs/focus_app" },
@@ -15,6 +16,7 @@
     "alias": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
     "window_id": { "type": "string", "minLength": 1, "maxLength": 256 },
     "list_windows": { "type": "object", "additionalProperties": false },
+    "list_applications": { "type": "object", "additionalProperties": false },
     "get_state": {
       "type": "object", "additionalProperties": false,
       "properties": {

@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://deskbot.dev/schemas/installed-applications-v1.json",
+  "title": "Deskbot installed application catalog v1 data",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["applications", "scope", "complete"],
+  "properties": {
+    "applications": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 4096 },
+          "generic_name": { "type": "string", "minLength": 1, "maxLength": 4096 },
+          "description": { "type": "string", "minLength": 1, "maxLength": 4096 },
+          "launch_alias": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" }
+        }
+      }
+    },
+    "scope": {
+      "type": "string",
+      "enum": ["authorized_only", "installed_inventory"]
+    },
+    "complete": { "type": "boolean" }
+  }
+}
