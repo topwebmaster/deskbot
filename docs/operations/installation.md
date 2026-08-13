@@ -13,6 +13,14 @@ selects **Enable integration**, the control daemon performs only the typed,
 documented onboarding operations and returns one enum outcome. The frontend
 must show the returned detail and refresh health before claiming readiness.
 
+The read-only identity helper is an independent consent item. When enabled,
+the control plane enables and starts `deskbot-identity.service`; it must not be
+started by package scripts or socket activation. Its runtime endpoint is
+`$XDG_RUNTIME_DIR/deskbot-identity.sock`, created by the helper with permissions
+limited to the current user. Disabling the integration stops and disables the
+unit; absence of the socket while disabled is expected and must not be repaired
+by widening permissions or adding a `.socket` unit.
+
 Extensions installed through extensions.gnome.org usually activate without a
 logout. A previously unknown extension installed locally into the system data
 directory after GNOME Shell 50 started is not rediscovered by that running

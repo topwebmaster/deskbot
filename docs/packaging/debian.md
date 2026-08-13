@@ -40,6 +40,24 @@ not hide `/proc`, because process identity verification needs it. Changes to
 hardening require regression tests for both identity checks and absence of
 network listeners.
 
+The package also ships `deskbot-identity.service`, a separately enabled user
+unit that runs only `/usr/libexec/deskbotd identity-helper`. It is ordered with
+and stopped as part of `graphical-session.target`, but package installation and
+maintainer scripts never enable or start it. The helper creates
+`$XDG_RUNTIME_DIR/deskbot-identity.sock` itself; no `.socket` unit is shipped,
+so merely connecting to a path cannot activate it.
+
+The identity helper needs the session's real process and cgroup view to
+revalidate PID, executable identity and process lifetime. Its unit therefore
+does not use `PrivateTmp`, `ProtectControlGroups`, `ProtectHostname`, or
+`ProtectKernelTunables`: those systemd options create mount namespaces and can
+hide or make relevant host identity data inconsistent on the supported user
+manager. This is a deliberate visibility-versus-isolation trade-off, scoped to
+the read-only helper mode. The unit still sets `NoNewPrivileges`, permits only
+`AF_UNIX`, locks personality, restricts realtime and SUID/SGID operations, and
+uses `UMask=0077`. These controls reduce accidental capability but do not make
+Deskbot a sandbox against root or a malicious process of the same UID.
+
 ## Package verification
 
 Static checks:
