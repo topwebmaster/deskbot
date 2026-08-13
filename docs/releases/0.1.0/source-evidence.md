@@ -1,8 +1,11 @@
 # Source evidence
 
-Status: Phase 0/1 source skeleton verified, release incomplete. Exact SHA is
-unavailable because the workspace provides no readable Git repository/HEAD and
-its placeholder `.git` path is read-only, so a baseline cannot be initialized.
+Status: Phase 0/1 source skeleton verified, release incomplete. Because the
+workspace reserves a read-only placeholder `.git`, source history is stored in
+the local alternate object store `.deskbot-git`. The baseline commit before this
+evidence amendment was `27aa96c0ed2094464720717c7aa63fe4e662a0f4`; the final
+evidence commit is obtained with
+`git --git-dir=.deskbot-git --work-tree=. rev-parse HEAD`.
 
 Verified on 2026-08-13:
 
@@ -22,6 +25,6 @@ window; audit errors distinguish pre-dispatch intent from post-dispatch outcome;
 IPC uses effective-UID trust, validates runtime-directory ownership/mode, limits
 connections/requests, and times out partial frames.
 
-Not verified: writable Git baseline/commit, real AT-SPI transport/process kill,
+Not verified: standard `.git` interoperability, real AT-SPI transport/process kill,
 daemon orchestration, control socket integration, native Tauri link, real package,
 installed system, live GNOME/Wayland, XWayland, Snap Firefox, or release acceptance.
