@@ -1,6 +1,7 @@
 //! Local Deskbot IPC listeners and orchestration boundary.
 
 mod application_catalog;
+mod session;
 
 use deskbot_core::{CatalogDisclosure, PolicySet};
 use deskbot_protocol::{
@@ -9,6 +10,7 @@ use deskbot_protocol::{
 };
 use rustix::process::geteuid;
 use serde_json::Value;
+use session::{GnomeSessionObserver, SessionObserver};
 use std::sync::Arc;
 use std::{
     fs, io,
@@ -53,19 +55,16 @@ pub async fn serve(paths: RuntimePaths) -> io::Result<()> {
         Arc::new(DaemonState {
             policy,
             disclosure,
-            // The platform session provider must positively establish Unlocked.
-            // Startup and provider loss remain fail-closed.
-            session_state: SessionState::Unknown,
+            session_observer: Arc::new(GnomeSessionObserver),
         }),
     )
     .await
 }
 
-#[derive(Debug)]
 struct DaemonState {
     policy: PolicySet,
     disclosure: CatalogDisclosure,
-    session_state: SessionState,
+    session_observer: Arc<dyn SessionObserver>,
 }
 
 async fn serve_with_state(paths: RuntimePaths, state: Arc<DaemonState>) -> io::Result<()> {
@@ -171,7 +170,7 @@ async fn handle_connection(
         else {
             return Ok(());
         };
-        let response = dispatch(request, plane, state);
+        let response = dispatch(request, plane, state).await;
         framing::write_frame(&mut stream, &response)
             .await
             .map_err(io::Error::other)?;
@@ -182,7 +181,20 @@ async fn handle_connection(
     ))
 }
 
-fn dispatch(request: IpcRequest, listener_plane: Plane, state: &DaemonState) -> IpcResponse {
+async fn dispatch(request: IpcRequest, listener_plane: Plane, state: &DaemonState) -> IpcResponse {
+    let valid_contract = request.meta.protocol_version == IPC_VERSION
+        && request.plane == listener_plane
+        && request.meta.deadline_unix_ms > now_ms();
+    // Do not cache a prior Unlocked result. Every agent/model-plane request
+    // obtains a fresh answer, and any query failure is Unknown/fail-closed.
+    let session_state = if valid_contract
+        && request.plane == Plane::Agent
+        && request.method.starts_with("deskbot_")
+    {
+        state.session_observer.refresh_state().await
+    } else {
+        SessionState::Unknown
+    };
     let result = if request.meta.protocol_version != IPC_VERSION || request.plane != listener_plane
     {
         failure(ErrorCode::InternalError, "unsupported IPC contract", false)
@@ -192,8 +204,9 @@ fn dispatch(request: IpcRequest, listener_plane: Plane, state: &DaemonState) -> 
             "request deadline elapsed before dispatch",
             false,
         )
-    } else if request.method == "deskbot_list_applications"
-        && !state.session_state.permits_model_plane()
+    } else if request.plane == Plane::Agent
+        && request.method.starts_with("deskbot_")
+        && !session_state.permits_model_plane()
     {
         failure(
             ErrorCode::SessionLocked,
@@ -261,18 +274,43 @@ fn now_ms() -> u64 {
 mod tests {
     use super::*;
     use deskbot_protocol::{IpcRequest, RequestMeta};
+    use session::test_support::SequenceObserver;
     use uuid::Uuid;
 
-    fn state(disclosure: CatalogDisclosure) -> DaemonState {
+    fn state(disclosure: CatalogDisclosure, session_state: SessionState) -> DaemonState {
         DaemonState {
             policy: PolicySet::new(Vec::new()).unwrap(),
             disclosure,
-            session_state: SessionState::Unlocked,
+            session_observer: Arc::new(SequenceObserver::new([session_state])),
         }
     }
 
-    #[test]
-    fn wrong_plane_is_rejected() {
+    fn state_sequence(
+        disclosure: CatalogDisclosure,
+        session_states: impl IntoIterator<Item = SessionState>,
+    ) -> DaemonState {
+        DaemonState {
+            policy: PolicySet::new(Vec::new()).unwrap(),
+            disclosure,
+            session_observer: Arc::new(SequenceObserver::new(session_states)),
+        }
+    }
+
+    fn catalog_request() -> IpcRequest {
+        IpcRequest {
+            meta: RequestMeta {
+                request_id: Uuid::new_v4(),
+                protocol_version: IPC_VERSION,
+                deadline_unix_ms: u64::MAX,
+            },
+            plane: Plane::Agent,
+            method: "deskbot_list_applications".into(),
+            params: serde_json::json!({}),
+        }
+    }
+
+    #[tokio::test]
+    async fn wrong_plane_is_rejected() {
         let request_id = Uuid::new_v4();
         let response = dispatch(
             IpcRequest {
@@ -286,8 +324,9 @@ mod tests {
                 params: Value::Null,
             },
             Plane::Agent,
-            &state(CatalogDisclosure::AuthorizedOnly),
-        );
+            &state(CatalogDisclosure::AuthorizedOnly, SessionState::Unlocked),
+        )
+        .await;
         assert_eq!(response.request_id, request_id);
         assert_eq!(
             response.result.error.unwrap().code,
@@ -295,8 +334,8 @@ mod tests {
         );
     }
 
-    #[test]
-    fn catalog_scope_cannot_be_selected_by_ipc_arguments() {
+    #[tokio::test]
+    async fn catalog_scope_cannot_be_selected_by_ipc_arguments() {
         let request_id = Uuid::new_v4();
         let response = dispatch(
             IpcRequest {
@@ -310,8 +349,12 @@ mod tests {
                 params: serde_json::json!({"scope": "installed_inventory"}),
             },
             Plane::Agent,
-            &state(CatalogDisclosure::InstalledInventory),
-        );
+            &state(
+                CatalogDisclosure::InstalledInventory,
+                SessionState::Unlocked,
+            ),
+        )
+        .await;
         assert_eq!(response.request_id, request_id);
         assert_eq!(
             response.result.error.unwrap().code,
@@ -319,10 +362,9 @@ mod tests {
         );
     }
 
-    #[test]
-    fn application_catalog_fails_closed_until_session_is_confirmed_unlocked() {
-        let mut unknown = state(CatalogDisclosure::InstalledInventory);
-        unknown.session_state = SessionState::Unknown;
+    #[tokio::test]
+    async fn application_catalog_fails_closed_until_session_is_confirmed_unlocked() {
+        let unknown = state(CatalogDisclosure::InstalledInventory, SessionState::Unknown);
         let response = dispatch(
             IpcRequest {
                 meta: RequestMeta {
@@ -336,15 +378,44 @@ mod tests {
             },
             Plane::Agent,
             &unknown,
-        );
+        )
+        .await;
         assert_eq!(
             response.result.error.unwrap().code,
             ErrorCode::SessionLocked
         );
     }
 
-    #[test]
-    fn unlocked_inventory_dispatches_the_real_gio_provider() {
+    #[tokio::test]
+    async fn locked_session_fails_closed() {
+        let locked = state(CatalogDisclosure::InstalledInventory, SessionState::Locked);
+        let response = dispatch(catalog_request(), Plane::Agent, &locked).await;
+        assert_eq!(
+            response.result.error.unwrap().code,
+            ErrorCode::SessionLocked
+        );
+    }
+
+    #[tokio::test]
+    async fn provider_loss_revokes_a_previously_confirmed_unlocked_state() {
+        let observed = state_sequence(
+            CatalogDisclosure::InstalledInventory,
+            [SessionState::Unlocked, SessionState::Unknown],
+        );
+
+        let first = dispatch(catalog_request(), Plane::Agent, &observed).await;
+        assert!(first.result.ok, "confirmed unlocked request must proceed");
+
+        let after_loss = dispatch(catalog_request(), Plane::Agent, &observed).await;
+        assert_eq!(
+            after_loss.result.error.unwrap().code,
+            ErrorCode::SessionLocked,
+            "provider loss must not reuse the prior unlocked answer"
+        );
+    }
+
+    #[tokio::test]
+    async fn unlocked_inventory_dispatches_the_real_gio_provider() {
         let response = dispatch(
             IpcRequest {
                 meta: RequestMeta {
@@ -357,8 +428,12 @@ mod tests {
                 params: serde_json::json!({}),
             },
             Plane::Agent,
-            &state(CatalogDisclosure::InstalledInventory),
-        );
+            &state(
+                CatalogDisclosure::InstalledInventory,
+                SessionState::Unlocked,
+            ),
+        )
+        .await;
         assert!(response.result.ok, "GIO catalog dispatch failed");
         let data = response.result.data.unwrap();
         assert_eq!(data["scope"], "installed_inventory");

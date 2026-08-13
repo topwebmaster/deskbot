@@ -108,10 +108,16 @@ The Debian target installs the extension into:
 ```
 
 Package installation must not enable it. The GUI performs an explicit,
-user-approved `gnome-extensions enable deskbot@deskbot` operation. Installation
-of a previously unknown system extension can require logout/login before GNOME
-Shell discovers it. GNOME Shell cannot be restarted in place during a native
-Wayland session; documentation and UI must never recommend Alt+F2 `r`.
+user-approved `gnome-extensions enable deskbot@deskbot` operation. An extension
+installed through extensions.gnome.org can normally be registered without
+logout. This local package is different: when its previously unknown system
+extension is installed after GNOME Shell 50 has already started, the running
+Shell scans neither the system directory nor a force-installed local copy
+again. GNOME 50 also reports `ReloadExtension` as deprecated and unsupported.
+In that specific case a new Shell/session is required before
+`gnome-extensions enable` can find the UUID. GNOME Shell cannot be restarted in
+place during a native Wayland session; documentation and UI must never
+recommend Alt+F2 `r`.
 
 Disable/enable, D-Bus name loss, logout/login, and extension upgrade are normal
 lifecycle events. Every return creates a new epoch, forcing a full inventory

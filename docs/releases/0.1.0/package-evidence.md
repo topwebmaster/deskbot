@@ -25,13 +25,16 @@ Artifact:
 
 ```text
 dist-packages/deskbot_0.1.0_amd64.deb
-size: 2,641,594 bytes
-sha256: 9cbdf4fffc8eec61ecc875e524faa9cde79c80985ddd4ef669f15e4bdeec660f
+size: 3,489,228 bytes
+sha256: 16628ccad7aeb5d228effd101dcab3757e44f403b07424f453ac3b51fbf87d6b
 ```
 
-The package was installed and then reinstalled after installed-service testing
+This exact rebuilt artifact includes the two-source GNOME/logind session gate
+and was installed with administrator authorization. The package was previously
+installed and then reinstalled after installed-service testing
 identified three user-manager-incompatible hardening directives. The installed
 unit retains the hardening controls verified on this host and starts successfully.
 `lintian` was not installed, so lintian output is not claimed. This artifact is
 a development candidate, not evidence from a clean target VM or a frozen release
-SHA.
+SHA. The installed `/usr/libexec/deskbotd` SHA-256 matches the release binary
+used to assemble the artifact.

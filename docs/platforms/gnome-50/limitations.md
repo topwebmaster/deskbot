@@ -18,9 +18,12 @@
   closed.
 - Signals are invalidation hints, not an event journal. The daemon reconciles
   using a full snapshot after every signal and after D-Bus reconnect.
-- This slice does not implement the session lock provider, GIO launcher,
-  systemd/extension control plane, AT-SPI transport, allowlist, audit or MCP.
-  Those are portable/runtime components outside the GNOME ownership boundary.
+- The Shell-extension slice does not own session lock observation. The daemon
+  implements the independent two-source ScreenShield/logind request gate
+  documented in [session-state gate](../../architecture/session-state-gate.md).
+  Continuous signal-driven cancellation and epoch invalidation remain pending.
+  GIO launch, control plane, AT-SPI, allowlist, audit and MCP remain outside the
+  Shell-extension ownership boundary.
 - Static contract tests do not prove that GNOME 50 accepts the extension, that
   Mutter publishes the accessibility properties for a particular application,
   or that focus activation succeeds under a real compositor.

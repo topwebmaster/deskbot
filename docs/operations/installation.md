@@ -13,10 +13,13 @@ selects **Enable integration**, the control daemon performs only the typed,
 documented onboarding operations and returns one enum outcome. The frontend
 must show the returned detail and refresh health before claiming readiness.
 
-Enabling integration may require a logout/login after installing a system GNOME
-Shell extension. The panel must explain that GNOME Shell cannot be restarted in
-place during a normal Wayland session. It must not offer an unsafe restart
-shortcut.
+Extensions installed through extensions.gnome.org usually activate without a
+logout. A previously unknown extension installed locally into the system data
+directory after GNOME Shell 50 started is not rediscovered by that running
+Shell, and GNOME 50 provides no supported local reload operation. Only this
+case requires starting a new Shell/session before enablement. The panel must
+not generalize that limitation to every extension install or offer an unsafe
+Wayland Shell restart shortcut.
 
 ## Removal
 

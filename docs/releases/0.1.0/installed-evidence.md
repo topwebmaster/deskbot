@@ -18,13 +18,26 @@ Shell 50.1 on 2026-08-13. Clean-image acceptance remains pending.
   sockets exist under `/run/user/1000` with mode `0600` and owner `ram`.
 - The installed MCP binary completed `initialize`, exposed seven tools, kept
   stderr empty, and reached the daemon through its socket.
-- A real installed `deskbot_list_applications` request returned the expected
-  fail-closed `SESSION_LOCKED`, because production session-state observation is
-  not connected yet. No attempt was made to bypass that guard.
+- Before the observer was implemented, the installed daemon returned the
+  expected fail-closed `SESSION_LOCKED`; no guard was bypassed. The rebuilt
+  package was then installed with administrator authorization. The installed
+  `/usr/libexec/deskbotd` hash matches the release binary, and the user service
+  runs that installed path without an executable override.
+- The final installed `/usr/bin/deskbot-mcp` completed `initialize`, advertised
+  all seven tools, and called `deskbot_list_applications` through the installed
+  daemon. The result was `ok=true`, `scope=installed_inventory`,
+  `complete=true`, with 167 entries and no keys outside `name`, `generic_name`,
+  `description`, and `launch_alias`.
+- Explicit control-plane consent for full application-name inventory is stored
+  in a per-user systemd drop-in. It does not change the package default and
+  cannot be elevated through MCP arguments.
 - Codex globally registers `deskbot` as stdio `/usr/bin/deskbot-mcp`; the
   `deskbot-mcp-control` skill is installed and validates under
   `/home/ram/.agents/skills`.
 
 The GNOME extension files are present in the system extension directory, but
-the already-running Shell session has not discovered the newly installed
-extension. Enabling it requires a refreshed GNOME session and is not claimed.
+the already-running Shell session has not discovered this previously unknown
+local extension. A force-installed user copy was also not rescanned;
+`ReloadExtension` is unsupported in GNOME 50. This is narrower than remote EGO
+installation, which normally registers without logout. No unsafe Wayland Shell
+restart was attempted and the extension is not claimed active.
