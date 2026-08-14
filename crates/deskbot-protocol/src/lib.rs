@@ -11,7 +11,7 @@ use uuid::Uuid;
 /// Agent/control IPC protocol version.
 pub const IPC_VERSION: u16 = 1;
 /// Maximum encoded IPC frame size.
-pub const MAX_FRAME_BYTES: usize = 1024 * 1024;
+pub const MAX_FRAME_BYTES: usize = 16 * 1024 * 1024;
 /// Maximum wait accepted from model-plane clients.
 pub const MAX_WAIT_MS: u64 = 30_000;
 
@@ -30,7 +30,7 @@ pub struct RequestMeta {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum ErrorCode {
     TargetUnavailable,
     ConfigInvalid,
@@ -128,6 +128,73 @@ pub struct ControlStatus {
     pub platform: String,
 }
 
+/// Editable allowlist rule exposed only to the local control panel.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ControlPermissionRule {
+    pub alias: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub desktop_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub executable: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gtk_application_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wm_class: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub snap: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub flatpak_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub launch_desktop_id: Option<String>,
+    pub read: bool,
+    pub act: bool,
+    pub launch: bool,
+}
+
+/// Result of explicit integration enablement/reconciliation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct EnablementResult {
+    pub state: String,
+    pub detail: String,
+}
+
+/// Explicit control-plane consent for the privacy-bounded installed
+/// application inventory. This state never grants launch, read, or act.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct InventoryConsentState {
+    pub enabled: bool,
+    pub scope: ApplicationCatalogScope,
+}
+
+/// Privacy-bounded current IPC connection description.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectionInfo {
+    pub id: String,
+    pub kind: String,
+    pub pid: u32,
+    pub executable: String,
+    pub connected_at: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reported_client: Option<String>,
+}
+
+/// Redacted control-panel audit row. It never contains UI text payloads.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ControlAuditEntry {
+    pub id: String,
+    pub timestamp: String,
+    pub level: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub app_alias: Option<String>,
+    pub operation: String,
+    pub outcome: String,
+}
+
 impl SessionState {
     #[must_use]
     pub const fn permits_model_plane(self) -> bool {
@@ -144,6 +211,26 @@ pub enum WindowKind {
     Other,
 }
 
+/// Privacy-bounded integration hints disclosed to the model plane.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+pub struct IntegrationHints {
+    /// Known APIs for this application (e.g. "Telegram Bot API", "TDLib / MTProto").
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub apis: Vec<String>,
+    /// Known local database / storage paths (e.g. "SQLite / tdata in ~/.local/share/TelegramDesktop/").
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub local_storage: Vec<String>,
+    /// Known CLI tools or subcommands (e.g. "gio", "code", "git").
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub cli_tools: Vec<String>,
+    /// Known D-Bus interfaces (e.g. "org.mpris.MediaPlayer2.*", "org.freedesktop.FileManager1").
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub dbus_interfaces: Vec<String>,
+    /// Recommended fast path guidance for LLM/agents.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recommended_fast_path: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PublicWindow {
     pub window_id: String,
@@ -153,6 +240,8 @@ pub struct PublicWindow {
     pub workspace: Option<i32>,
     pub minimized: Option<bool>,
     pub focused: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub integration_hints: Option<IntegrationHints>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -194,6 +283,9 @@ pub struct PublicApplication {
     /// Policy alias accepted by the launch tool, absent without launch grant.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub launch_alias: Option<String>,
+    /// Optional programmatic integration hints (APIs, SDKs, DBs, CLI, D-Bus).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub integration_hints: Option<IntegrationHints>,
 }
 
 /// Bounded desktop-application catalog returned to the model plane.
@@ -234,17 +326,32 @@ pub struct StateInput {
     pub focused_branch: bool,
 }
 
+/// One exact semantic capability advertised for a snapshot node.
+///
+/// A separate opaque reference is issued for every operation so a client can
+/// never choose an AT-SPI action name or index and multi-action nodes remain
+/// unambiguous.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SafeAction {
+    pub operation: String,
+    pub r#ref: String,
+}
+
 const fn default_depth() -> u8 {
     8
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SafeNode {
+    /// Node identity reference. It is not accepted by `deskbot_interact`.
     pub r#ref: String,
     pub role: String,
     pub name: Option<String>,
     pub states: BTreeSet<String>,
     pub operations: Vec<String>,
+    /// Exact operation-bound references accepted by `deskbot_interact`.
+    #[serde(default)]
+    pub actions: Vec<SafeAction>,
     /// Always absent for protected nodes.
     pub value: Option<String>,
     pub protected: bool,
@@ -258,6 +365,59 @@ pub struct StateOutput {
     pub complete: bool,
     pub truncated: bool,
     pub nodes: Vec<SafeNode>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub integration_hints: Option<IntegrationHints>,
+}
+
+/// One server-observable condition for `deskbot_wait`.
+///
+/// The externally-tagged one-key representation prevents clients from
+/// combining contradictory predicates in one request.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum WaitCondition {
+    /// Wait until actual focus equals the requested value.
+    Focused(bool),
+    /// Wait until the provider-reported minimized state equals the value.
+    Minimized(bool),
+    /// Wait until the authorized window's title exactly equals the value.
+    TitleEquals(String),
+    /// Wait until the previously authorized window is no longer available.
+    WindowUnavailable(bool),
+}
+
+/// Input for the bounded, read-only wait operation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WaitInput {
+    pub window_id: String,
+    pub condition: WaitCondition,
+    #[serde(default = "default_wait_ms")]
+    pub timeout_ms: u64,
+}
+
+const fn default_wait_ms() -> u64 {
+    MAX_WAIT_MS
+}
+
+/// Successful wait result. A timeout is returned as `DEADLINE_EXCEEDED`, not
+/// as `matched: false`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WaitOutput {
+    pub window_id: String,
+    pub matched: bool,
+}
+
+/// Input for capturing an authorized window screenshot.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CaptureWindowInput {
+    pub window_id: Option<String>,
+}
+
+/// Output containing base64-encoded PNG screenshot of the authorized window.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CaptureWindowOutput {
+    pub window_id: String,
+    pub image_png_base64: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -298,6 +458,10 @@ mod tests {
         });
         assert!(!result.ok);
         assert!(result.data.is_none());
+        assert_eq!(
+            serde_json::to_value(&result).unwrap()["error"]["code"],
+            "TARGET_UNAVAILABLE"
+        );
     }
 
     #[test]
@@ -307,9 +471,20 @@ mod tests {
             generic_name: Some("Calculator".into()),
             description: None,
             launch_alias: Some("calculator".into()),
+            integration_hints: Some(IntegrationHints {
+                apis: vec!["Test API".into()],
+                local_storage: vec![],
+                cli_tools: vec!["bc".into()],
+                dbus_interfaces: vec![],
+                recommended_fast_path: Some("Use bc for fast calculations".into()),
+            }),
         };
         let value = serde_json::to_value(application).unwrap();
         assert_eq!(value["launch_alias"], "calculator");
+        assert_eq!(
+            value["integration_hints"]["recommended_fast_path"],
+            "Use bc for fast calculations"
+        );
         for forbidden in [
             "desktop_id",
             "executable",

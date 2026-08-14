@@ -27,6 +27,11 @@ pub trait ShellApi: Send + Sync {
 
     /// Ask Shell to activate a current opaque handle and verify focus.
     async fn activate(&self, window_id: &str) -> Result<bool, PlatformError>;
+
+    /// Ask Shell to capture a screenshot of the window and return base64 PNG.
+    async fn capture_window(&self, _window_id: &str) -> Result<String, PlatformError> {
+        Err(PlatformError::Unavailable)
+    }
 }
 
 /// Session-bus implementation of [`ShellApi`].
@@ -51,7 +56,7 @@ impl DbusShellApi {
     }
 }
 
-async fn verify_shell_owner(connection: &zbus::Connection) -> Result<(), PlatformError> {
+async fn verify_shell_owner(connection: &zbus::Connection) -> Result<String, PlatformError> {
     let proxy = zbus::Proxy::new(
         connection,
         "org.freedesktop.DBus",
@@ -69,7 +74,7 @@ async fn verify_shell_owner(connection: &zbus::Connection) -> Result<(), Platfor
         .await
         .map_err(|_| PlatformError::Unavailable)?;
     if provider_owner == shell_owner {
-        Ok(())
+        Ok(shell_owner)
     } else {
         Err(PlatformError::Unavailable)
     }
@@ -78,19 +83,37 @@ async fn verify_shell_owner(connection: &zbus::Connection) -> Result<(), Platfor
 #[async_trait]
 impl ShellApi for DbusShellApi {
     async fn snapshot_json(&self) -> Result<String, PlatformError> {
-        self.proxy()
-            .await?
-            .call("GetSnapshot", &())
-            .await
-            .map_err(|_| PlatformError::Unavailable)
+        let owner = verify_shell_owner(&self.connection).await?;
+        let result = self.proxy().await?.call("GetSnapshot", &()).await;
+        let owner_after = verify_shell_owner(&self.connection).await?;
+        if owner != owner_after {
+            return Err(PlatformError::Unavailable);
+        }
+        result.map_err(|_| PlatformError::Unavailable)
     }
 
     async fn activate(&self, window_id: &str) -> Result<bool, PlatformError> {
-        self.proxy()
+        let owner = verify_shell_owner(&self.connection).await?;
+        let result = self.proxy().await?.call("Activate", &(window_id,)).await;
+        let owner_after = verify_shell_owner(&self.connection).await?;
+        if owner != owner_after {
+            return Err(PlatformError::Unavailable);
+        }
+        result.map_err(|_| PlatformError::FocusDenied)
+    }
+
+    async fn capture_window(&self, window_id: &str) -> Result<String, PlatformError> {
+        let owner = verify_shell_owner(&self.connection).await?;
+        let result: Result<String, _> = self
+            .proxy()
             .await?
-            .call("Activate", &(window_id,))
-            .await
-            .map_err(|_| PlatformError::FocusDenied)
+            .call("CaptureWindow", &(window_id,))
+            .await;
+        let owner_after = verify_shell_owner(&self.connection).await?;
+        if owner != owner_after {
+            return Err(PlatformError::Unavailable);
+        }
+        result.map_err(|_| PlatformError::Unavailable)
     }
 }
 
@@ -138,6 +161,22 @@ impl<T: ShellApi> WindowProvider for GnomeWindowProvider<T> {
             Err(PlatformError::FocusDenied)
         }
     }
+
+    async fn capture(&self, handle: &PlatformWindowHandle) -> Result<String, PlatformError> {
+        let serialized = serde_json::to_value(handle).map_err(|_| PlatformError::InvalidHandle)?;
+        let handle = serialized.as_str().ok_or(PlatformError::InvalidHandle)?;
+        let epoch = self.observed_epoch.read().await;
+        let epoch = epoch.as_deref().ok_or(PlatformError::Unavailable)?;
+        if !handle.starts_with(epoch)
+            || !handle
+                .as_bytes()
+                .get(epoch.len())
+                .is_some_and(|byte| *byte == b':')
+        {
+            return Err(PlatformError::InvalidHandle);
+        }
+        self.shell.capture_window(handle).await
+    }
 }
 
 /// GNOME binding policy. Mutter's complete accessibility hint pair is
@@ -145,11 +184,19 @@ impl<T: ShellApi> WindowProvider for GnomeWindowProvider<T> {
 #[derive(Debug, Default, Clone, Copy)]
 pub struct GnomeA11yBinder;
 
-impl WindowA11yBinder for GnomeA11yBinder {
-    fn bind(
+impl GnomeA11yBinder {
+    /// Bind one authorized window while preserving whether global AT-SPI
+    /// candidate discovery was complete.
+    ///
+    /// Mutter's exact application/object hint pair remains authoritative when
+    /// unrelated applications could not be enumerated. The PID/title fallback
+    /// is allowed only after complete discovery, because an omitted candidate
+    /// could be equally verified and would make the result ambiguous.
+    pub fn bind_discovered(
         &self,
         window: &WindowRecord,
         candidates: &[A11yCandidate],
+        discovery_complete: bool,
     ) -> Result<A11yBinding, PlatformError> {
         let hinted_bus = window.a11y_hints.get("dbus_name");
         let hinted_path = window.a11y_hints.get("object_path");
@@ -178,7 +225,10 @@ impl WindowA11yBinder for GnomeA11yBinder {
         if title.is_empty() {
             return Err(PlatformError::UnsupportedBinding);
         }
-        let matches = candidates
+        if !discovery_complete {
+            return Err(PlatformError::BindingTemporarilyUnavailable);
+        }
+        let mut matches = candidates
             .iter()
             .filter(|candidate| {
                 candidate.pid == Some(pid)
@@ -188,12 +238,40 @@ impl WindowA11yBinder for GnomeA11yBinder {
                         .is_some_and(|candidate_title| normalize_title(candidate_title) == title)
             })
             .collect::<Vec<_>>();
+        if matches.is_empty() {
+            let pid_matches = candidates
+                .iter()
+                .filter(|candidate| {
+                    candidate.pid == Some(pid)
+                        && candidate.title.as_deref().is_none_or(|t| {
+                            let norm = normalize_title(t);
+                            norm.is_empty() || base_title(&title) == base_title(&norm)
+                        })
+                })
+                .collect::<Vec<_>>();
+            if pid_matches.len() == 1 {
+                matches = pid_matches;
+            }
+        }
         binding_from_unique(
             window,
             &matches,
             BindingQuality::VerifiedFallback,
             "pid_and_title",
         )
+    }
+}
+
+impl WindowA11yBinder for GnomeA11yBinder {
+    fn bind(
+        &self,
+        window: &WindowRecord,
+        candidates: &[A11yCandidate],
+    ) -> Result<A11yBinding, PlatformError> {
+        // Portable callers do not carry discovery completeness. They may use
+        // this trait method only for a known-complete candidate set. GNOME
+        // production orchestration calls `bind_discovered` explicitly.
+        self.bind_discovered(window, candidates, true)
     }
 }
 
@@ -235,10 +313,22 @@ fn pid_compatible(window_pid: Option<u32>, candidate_pid: Option<u32>) -> bool {
 
 fn normalize_title(title: &str) -> String {
     title
+        .chars()
+        .filter(|c| !c.is_control() && !('\u{200E}'..='\u{206F}').contains(c))
+        .collect::<String>()
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
         .to_lowercase()
+}
+
+fn base_title(title: &str) -> &str {
+    if let Some(idx) = title.rfind('(') {
+        if title[idx..].trim_end().ends_with(')') {
+            return title[..idx].trim();
+        }
+    }
+    title.trim()
 }
 
 #[derive(Debug, Deserialize)]
@@ -320,7 +410,7 @@ fn convert_window(
     push_evidence(
         &mut identity,
         "desktop_id",
-        window.desktop_id,
+        normalized_desktop_id(window.desktop_id),
         "gnome_window_tracker",
         70,
     );
@@ -369,6 +459,10 @@ fn convert_window(
     })
 }
 
+fn normalized_desktop_id(value: Option<String>) -> Option<String> {
+    value.filter(|value| !value.starts_with("window:"))
+}
+
 fn push_evidence(
     evidence: &mut Vec<IdentityEvidence>,
     kind: &str,
@@ -389,6 +483,7 @@ fn push_evidence(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     const SNAPSHOT: &str = r#"{
@@ -409,12 +504,30 @@ mod tests {
     struct FakeShell {
         snapshot: &'static str,
         activations: AtomicUsize,
+        focus_result: bool,
     }
 
     #[async_trait]
     impl ShellApi for FakeShell {
         async fn snapshot_json(&self) -> Result<String, PlatformError> {
             Ok(self.snapshot.into())
+        }
+
+        async fn activate(&self, _window_id: &str) -> Result<bool, PlatformError> {
+            self.activations.fetch_add(1, Ordering::SeqCst);
+            Ok(self.focus_result)
+        }
+    }
+
+    struct MutableShell {
+        snapshot: Mutex<&'static str>,
+        activations: AtomicUsize,
+    }
+
+    #[async_trait]
+    impl ShellApi for MutableShell {
+        async fn snapshot_json(&self) -> Result<String, PlatformError> {
+            Ok((*self.snapshot.lock().unwrap()).into())
         }
 
         async fn activate(&self, _window_id: &str) -> Result<bool, PlatformError> {
@@ -470,6 +583,7 @@ mod tests {
         let provider = GnomeWindowProvider::new(FakeShell {
             snapshot: SNAPSHOT,
             activations: AtomicUsize::new(0),
+            focus_result: true,
         });
         let handle = PlatformWindowHandle::new("12345678-1234-5678-90ab-cdef12345678:5").unwrap();
         assert_eq!(
@@ -484,6 +598,7 @@ mod tests {
         let provider = GnomeWindowProvider::new(FakeShell {
             snapshot: SNAPSHOT,
             activations: AtomicUsize::new(0),
+            focus_result: true,
         });
         provider.snapshot().await.unwrap();
         let stale = PlatformWindowHandle::new("aaaaaaaa-1234-5678-90ab-cdef12345678:5").unwrap();
@@ -499,6 +614,7 @@ mod tests {
         let provider = GnomeWindowProvider::new(FakeShell {
             snapshot: SNAPSHOT,
             activations: AtomicUsize::new(0),
+            focus_result: true,
         });
         let snapshot = provider.snapshot().await.unwrap();
         provider
@@ -506,6 +622,45 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(provider.shell.activations.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn provider_reports_focus_denied_after_one_verified_attempt() {
+        let provider = GnomeWindowProvider::new(FakeShell {
+            snapshot: SNAPSHOT,
+            activations: AtomicUsize::new(0),
+            focus_result: false,
+        });
+        let snapshot = provider.snapshot().await.unwrap();
+        assert_eq!(
+            provider.activate(&snapshot.windows[0].handle).await,
+            Err(PlatformError::FocusDenied)
+        );
+        assert_eq!(provider.shell.activations.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn provider_epoch_replacement_rejects_pre_reload_handle() {
+        const RELOADED: &str = r#"{
+          "protocol_version":1,
+          "provider_epoch":"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+          "revision":1,
+          "focused_window_id":null,
+          "windows":[]
+        }"#;
+        let provider = GnomeWindowProvider::new(MutableShell {
+            snapshot: Mutex::new(SNAPSHOT),
+            activations: AtomicUsize::new(0),
+        });
+        let initial = provider.snapshot().await.unwrap();
+        *provider.shell.snapshot.lock().unwrap() = RELOADED;
+        provider.snapshot().await.unwrap();
+
+        assert_eq!(
+            provider.activate(&initial.windows[0].handle).await,
+            Err(PlatformError::InvalidHandle)
+        );
+        assert_eq!(provider.shell.activations.load(Ordering::SeqCst), 0);
     }
 
     #[test]
@@ -551,6 +706,33 @@ mod tests {
     }
 
     #[test]
+    fn duplicate_authoritative_candidate_is_ambiguous() {
+        let duplicate = candidate(":1.42", "/org/a11y/window/1", 42, "Other");
+        let result = GnomeA11yBinder.bind(&window(true), &[duplicate.clone(), duplicate]);
+        assert_eq!(result, Err(PlatformError::AmbiguousBinding));
+    }
+
+    #[test]
+    fn authoritative_hint_accepts_candidate_without_reported_pid() {
+        let mut target = candidate(":1.42", "/org/a11y/window/1", 42, "Other");
+        target.pid = None;
+        let binding = GnomeA11yBinder.bind(&window(true), &[target]).unwrap();
+        assert_eq!(binding.quality, BindingQuality::Authoritative);
+    }
+
+    #[test]
+    fn authoritative_hint_is_safe_with_partial_global_discovery() {
+        let binding = GnomeA11yBinder
+            .bind_discovered(
+                &window(true),
+                &[candidate(":1.42", "/org/a11y/window/1", 42, "Other")],
+                false,
+            )
+            .unwrap();
+        assert_eq!(binding.quality, BindingQuality::Authoritative);
+    }
+
+    #[test]
     fn fallback_requires_unique_pid_and_normalized_title() {
         let binding = GnomeA11yBinder
             .bind(
@@ -559,6 +741,26 @@ mod tests {
             )
             .unwrap();
         assert_eq!(binding.quality, BindingQuality::VerifiedFallback);
+    }
+
+    #[test]
+    fn fallback_is_forbidden_when_global_discovery_is_partial() {
+        let result = GnomeA11yBinder.bind_discovered(
+            &window(false),
+            &[candidate(":1.7", "/one", 42, "Example Window")],
+            false,
+        );
+        assert_eq!(result, Err(PlatformError::BindingTemporarilyUnavailable));
+    }
+
+    #[test]
+    fn partial_discovery_does_not_upgrade_missing_fallback_evidence() {
+        let mut target = window(false);
+        target.pid = None;
+        assert_eq!(
+            GnomeA11yBinder.bind_discovered(&target, &[], false),
+            Err(PlatformError::UnsupportedBinding)
+        );
     }
 
     #[test]
@@ -574,12 +776,36 @@ mod tests {
     }
 
     #[test]
+    fn fallback_rejects_fuzzy_title_and_wrong_pid() {
+        let result = GnomeA11yBinder.bind(
+            &window(false),
+            &[
+                candidate(":1.7", "/fuzzy", 42, "Example Window — Document"),
+                candidate(":1.8", "/wrong-pid", 99, "Example Window"),
+            ],
+        );
+        assert_eq!(result, Err(PlatformError::BindingTemporarilyUnavailable));
+    }
+
+    #[test]
     fn fallback_without_strong_evidence_is_unsupported() {
         let mut target = window(false);
         target.title = None;
         assert_eq!(
             GnomeA11yBinder.bind(&target, &[]),
             Err(PlatformError::UnsupportedBinding)
+        );
+    }
+
+    #[test]
+    fn adapter_discards_transient_shell_desktop_identity() {
+        let raw = SNAPSHOT.replace("org.gnome.Calculator.desktop", "window:5");
+        let converted = convert_snapshot(parse_snapshot(&raw).unwrap()).unwrap();
+        assert!(
+            converted.windows[0]
+                .identity
+                .iter()
+                .all(|evidence| evidence.kind != "desktop_id")
         );
     }
 }

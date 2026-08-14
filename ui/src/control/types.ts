@@ -21,8 +21,11 @@ export interface PermissionRule {
   readonly alias: string;
   readonly desktopId?: string;
   readonly executable?: string;
+  readonly gtkApplicationId?: string;
+  readonly wmClass?: string;
   readonly snap?: string;
   readonly flatpakId?: string;
+  readonly launchDesktopId?: string;
   readonly read: boolean;
   readonly act: boolean;
   readonly launch: boolean;
@@ -56,11 +59,29 @@ export interface EnablementResult {
   readonly detail: string;
 }
 
+export interface InventoryConsentState {
+  readonly enabled: boolean;
+  readonly scope: "authorized_only" | "installed_inventory";
+}
+
+export interface InstalledApp {
+  readonly desktopId: string;
+  readonly name: string;
+  readonly genericName?: string;
+  readonly comment?: string;
+  readonly executable?: string;
+  readonly icon?: string;
+  readonly packageType: "deb" | "snap" | "flatpak" | "appimage" | "wine" | "user" | "other" | string;
+}
+
 export interface ControlClient {
   status(): Promise<DeskbotStatus>;
+  inventoryConsent(): Promise<InventoryConsentState>;
+  setInventoryConsent(enabled: boolean): Promise<InventoryConsentState>;
   listPermissions(): Promise<readonly PermissionRule[]>;
   savePermissions(rules: readonly PermissionRule[]): Promise<void>;
   listConnections(): Promise<readonly ConnectionInfo[]>;
   listAudit(limit: number): Promise<readonly AuditEntry[]>;
   enableIntegration(): Promise<EnablementResult>;
+  listInstalledApps(): Promise<readonly InstalledApp[]>;
 }

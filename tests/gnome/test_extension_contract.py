@@ -28,7 +28,7 @@ class ExtensionContractTest(unittest.TestCase):
         self.assertEqual(interface.attrib["name"], "dev.deskbot.Shell1")
         methods = {node.attrib["name"] for node in interface.findall("method")}
         signals = {node.attrib["name"] for node in interface.findall("signal")}
-        self.assertEqual(methods, {"GetSnapshot", "Activate"})
+        self.assertEqual(methods, {"GetSnapshot", "Activate", "CaptureWindow"})
         self.assertEqual(
             signals,
             {"WindowAdded", "WindowChanged", "WindowRemoved", "FocusChanged", "InventoryReset"},
@@ -63,6 +63,20 @@ class ExtensionContractTest(unittest.TestCase):
         source = (EXTENSION / "extension.js").read_text()
         self.assertIn("id?.startsWith('window:') ? null : id", source)
         self.assertIn("desktop_id: desktopId(app)", source)
+
+    def test_backend_comes_only_from_mutter_client_type(self) -> None:
+        source = (EXTENSION / "extension.js").read_text()
+        self.assertIn("window.get_client_type()", source)
+        self.assertIn("Meta.WindowClientType.WAYLAND", source)
+        self.assertIn("Meta.WindowClientType.X11", source)
+        self.assertNotIn("GDK_BACKEND", source)
+        self.assertNotIn("XDG_SESSION_TYPE", source)
+
+    def test_accessibility_hints_are_exported_as_optional_evidence(self) -> None:
+        source = (EXTENSION / "extension.js").read_text()
+        self.assertIn("window.get_property('a11y-dbus-name')", source)
+        self.assertIn("window.get_property('a11y-object-path')", source)
+        self.assertIn("optionalString", source)
 
 
 if __name__ == "__main__":

@@ -226,6 +226,7 @@ mod tests {
         Epochs {
             daemon: Uuid::nil(),
             platform: 1,
+            session: 1,
             policy: 1,
             window_lifetime: 1,
             generation: 1,

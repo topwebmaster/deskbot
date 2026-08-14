@@ -1,6 +1,6 @@
 //! Privacy-bounded normalization of desktop application catalog entries.
 
-use crate::{Permission, PolicySet};
+use crate::{AppIntegrationHints, Permission, PolicySet};
 use std::collections::BTreeMap;
 use thiserror::Error;
 
@@ -46,6 +46,8 @@ pub struct CatalogApplication {
     pub description: Option<String>,
     /// Launch-authorized policy alias, if any.
     pub launch_alias: Option<String>,
+    /// Programmatic integration hints (APIs, SDKs, DBs, CLI, D-Bus).
+    pub integration_hints: Option<AppIntegrationHints>,
 }
 
 /// Result of bounded normalization.
@@ -71,6 +73,123 @@ pub enum CatalogError {
     AmbiguousLaunchPolicy,
 }
 
+/// Built-in programmatic integration hints for well-known desktop applications.
+#[must_use]
+pub fn builtin_hints_for_desktop_id(desktop_id: &str) -> Option<AppIntegrationHints> {
+    let lower = desktop_id.to_ascii_lowercase();
+    if lower.contains("telegram") {
+        Some(AppIntegrationHints {
+            apis: vec![
+                "Telegram Bot API".into(),
+                "TDLib / MTProto (pyrogram, telethon)".into(),
+            ],
+            local_storage: vec![
+                "SQLite / tdata session storage in ~/.local/share/TelegramDesktop/".into(),
+            ],
+            cli_tools: vec![],
+            dbus_interfaces: vec![],
+            recommended_fast_path: Some(
+                "For bulk message extraction, contacts export, or channel automation, TDLib or Telegram Bot API is recommended over UI clicking.".into(),
+            ),
+        })
+    } else if lower.contains("thunderbird") {
+        Some(AppIntegrationHints {
+            apis: vec![
+                "IMAP".into(),
+                "SMTP".into(),
+                "POP3".into(),
+                "JMAP".into(),
+            ],
+            local_storage: vec![
+                "Mbox / Maildir / SQLite storage in ~/.thunderbird/".into(),
+            ],
+            cli_tools: vec![
+                "thunderbird -compose ...".into(),
+                "thunderbird -mail ...".into(),
+            ],
+            dbus_interfaces: vec![],
+            recommended_fast_path: Some(
+                "For reading, searching, or sending emails in bulk, prefer direct IMAP/SMTP protocols or parsing local mail storage over clicking through UI folders.".into(),
+            ),
+        })
+    } else if lower.contains("nautilus") || lower.contains("files") {
+        Some(AppIntegrationHints {
+            apis: vec![],
+            local_storage: vec![],
+            cli_tools: vec![
+                "gio".into(),
+                "coreutils (ls, find, cp, rm, mv)".into(),
+            ],
+            dbus_interfaces: vec!["org.freedesktop.FileManager1".into()],
+            recommended_fast_path: Some(
+                "Direct filesystem operations via CLI or POSIX APIs are strongly recommended for file manipulation over clicking UI items.".into(),
+            ),
+        })
+    } else if lower.contains("texteditor") || lower.contains("gedit") {
+        Some(AppIntegrationHints {
+            apis: vec![],
+            local_storage: vec![],
+            cli_tools: vec!["cat".into(), "sed".into(), "awk".into()],
+            dbus_interfaces: vec![],
+            recommended_fast_path: Some(
+                "For reading or editing files, prefer direct file I/O over typing into the text editor UI.".into(),
+            ),
+        })
+    } else if lower.contains("calculator") {
+        Some(AppIntegrationHints {
+            apis: vec![],
+            local_storage: vec![],
+            cli_tools: vec!["bc".into(), "python3 -c '...'".into()],
+            dbus_interfaces: vec![],
+            recommended_fast_path: Some(
+                "Direct computation via Python or bc is faster and exact compared to clicking calculator buttons.".into(),
+            ),
+        })
+    } else if lower.contains("code") || lower.contains("vscode") {
+        Some(AppIntegrationHints {
+            apis: vec![
+                "Language Server Protocol (LSP)".into(),
+                "VS Code Extension API".into(),
+            ],
+            local_storage: vec![],
+            cli_tools: vec!["code".into(), "code --goto ...".into()],
+            dbus_interfaces: vec![],
+            recommended_fast_path: Some(
+                "Use VS Code CLI or direct file editing / LSP for programmatic code modification."
+                    .into(),
+            ),
+        })
+    } else if lower.contains("spotify") {
+        Some(AppIntegrationHints {
+            apis: vec![
+                "Spotify Web API".into(),
+                "Spotify Connect API".into(),
+            ],
+            local_storage: vec![],
+            cli_tools: vec![],
+            dbus_interfaces: vec!["org.mpris.MediaPlayer2.spotify".into()],
+            recommended_fast_path: Some(
+                "Control playback using MPRIS D-Bus interface (org.mpris.MediaPlayer2.spotify) or Spotify Web API.".into(),
+            ),
+        })
+    } else if lower.contains("firefox") || lower.contains("chrome") || lower.contains("chromium") {
+        Some(AppIntegrationHints {
+            apis: vec![
+                "Chrome DevTools Protocol (CDP)".into(),
+                "WebDriver / Playwright / Puppeteer".into(),
+            ],
+            local_storage: vec![],
+            cli_tools: vec![],
+            dbus_interfaces: vec![],
+            recommended_fast_path: Some(
+                "For web automation or scraping, prefer browser automation protocols (CDP/Playwright) or direct HTTP requests.".into(),
+            ),
+        })
+    } else {
+        None
+    }
+}
+
 /// Normalize, authorize, sort, deduplicate, and bound provider catalog entries.
 ///
 /// Entries are deduplicated by their internal desktop ID. Conflicting duplicates
@@ -84,7 +203,7 @@ pub fn normalize_catalog(
     policy: &PolicySet,
     disclosure: CatalogDisclosure,
 ) -> Result<NormalizedCatalog, CatalogError> {
-    let launch_aliases = launch_aliases(policy)?;
+    let launch_policies = launch_policies(policy)?;
     let mut deduplicated = BTreeMap::<String, CatalogApplication>::new();
 
     for candidate in candidates {
@@ -92,16 +211,21 @@ pub fn normalize_catalog(
         if desktop_id.is_empty() || desktop_id.as_bytes().contains(&0) {
             return Err(CatalogError::InvalidDesktopId);
         }
-        let launch_alias = launch_aliases.get(desktop_id).cloned();
+        let matching_rule = launch_policies.get(desktop_id);
+        let launch_alias = matching_rule.map(|(alias, _)| (*alias).to_owned());
         if disclosure == CatalogDisclosure::AuthorizedOnly && launch_alias.is_none() {
             continue;
         }
+        let integration_hints = matching_rule
+            .and_then(|(_, rule_hints)| rule_hints.clone())
+            .or_else(|| builtin_hints_for_desktop_id(desktop_id));
         let name = sanitize_required(&candidate.name)?;
         let application = CatalogApplication {
             name,
             generic_name: sanitize_optional(candidate.generic_name),
             description: sanitize_optional(candidate.description),
             launch_alias,
+            integration_hints,
         };
         deduplicated
             .entry(desktop_id.to_owned())
@@ -124,8 +248,10 @@ pub fn normalize_catalog(
     })
 }
 
-fn launch_aliases(policy: &PolicySet) -> Result<BTreeMap<&str, String>, CatalogError> {
-    let mut aliases = BTreeMap::new();
+fn launch_policies(
+    policy: &PolicySet,
+) -> Result<BTreeMap<&str, (&str, Option<AppIntegrationHints>)>, CatalogError> {
+    let mut map = BTreeMap::new();
     for rule in policy.rules() {
         if !rule.permissions.contains(&Permission::Launch) {
             continue;
@@ -133,11 +259,17 @@ fn launch_aliases(policy: &PolicySet) -> Result<BTreeMap<&str, String>, CatalogE
         let Some(desktop_id) = rule.desktop_id_for_launch.as_deref() else {
             continue;
         };
-        if aliases.insert(desktop_id, rule.alias.clone()).is_some() {
+        if map
+            .insert(
+                desktop_id,
+                (rule.alias.as_str(), rule.integration_hints.clone()),
+            )
+            .is_some()
+        {
             return Err(CatalogError::AmbiguousLaunchPolicy);
         }
     }
-    Ok(aliases)
+    Ok(map)
 }
 
 fn sanitize_required(value: &str) -> Result<String, CatalogError> {
@@ -191,6 +323,7 @@ mod tests {
             },
             desktop_id_for_launch: Some("org.gnome.Calculator.desktop".into()),
             permissions: BTreeSet::from([Permission::Launch]),
+            integration_hints: None,
         }])
         .unwrap()
     }

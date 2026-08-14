@@ -48,13 +48,17 @@ and ambiguity still fails closed.
 | Client invents or mutates action | In-memory opaque-ref registry binds exact semantic target | Unknown ref and action-kind substitution fail |
 | Protected value disclosure | Never call value reader; redacted zeroizing input | Sentinel absent from every output/sink |
 | Prompt injection in UI | Treat names/titles/values as bounded untrusted data | UI text cannot reach policy, shell, or tool dispatch |
-| Hung/malformed AT-SPI provider | Per-call deadline, hard traversal limits, killable per-app worker, circuit breaker | One fixture fails without delaying a second app |
+| Hung/malformed AT-SPI provider | Per-call deadline, hard traversal limits, fresh killable snapshot/effect workers, per-app effect circuit breaker | Snapshot timeout/crash yields no trusted reply; pre-dispatch effect timeout is guaranteed absent; post-dispatch timeout is unknown; one app circuit does not block another |
 | Lock race or observer loss | Five required ScreenShield/login1 watchers close a revisioned gate before re-query; only a stable two-source refresh reopens it | Concurrent event defeats a late unlock reply; missing/failed watcher remains `Unknown` |
 | Audit unavailable | Durable redacted intent before dispatch | Failing sink leaves side-effect counter unchanged |
 | Target enumeration oracle | Blocked and unknown share response and model-visible behavior | Direct probes are indistinguishable |
 | Installed-software profiling | Server-selected authorized-only default; separate consent for installed inventory; bounded GIO-visible entries | Default scope omits ungranted entries and yields no total installed count |
 | Desktop-entry injection/leakage | Display fields remain untrusted data; desktop IDs, commands, paths, argv, URI, environment, actions, categories, icons, and raw entry text are absent | Malicious fixture cannot add fields or influence launch, policy, or tool dispatch |
 | Synthetic-input escalation | Keyboard/pointer/coordinate operations absent from internal and public types | Schema/type tests cannot construct them |
+| AT-SPI object substitution | Platform binder selects one application/top-level pair; transport rechecks `Accessible.GetApplication`; worker proves a bounded target-to-exact-top-level parent chain before `READY` | Mismatched application root, different top-level, null parent, cycle, and excessive ancestry are rejected before execute |
+| AT-SPI action reorder or child reuse | Re-read exact length-delimited descriptors bind invoke identity; selection binds index, child object, accessible name, and exact requested value | Reordered/mutated action and replaced/mismatched selection child fail before provider side effect |
+| AT-SPI sandbox denial or oversized graph | Per-method timeout and hard application/child/interface/action/field/text/candidate bounds; inaccessible application produces truthful partial discovery | One denied application cannot expose metadata or make other candidates silently complete |
+| Unrelated inaccessible AT-SPI application | Query accessibility-bus peer PID before tree traversal; skip only a proven-different PID; matching or unknown PID remains fail-closed | A denied different-PID app does not block target binding, while the same denial with unknown/target PID makes fallback discovery incomplete |
 
 ## Residual risks
 
@@ -74,6 +78,17 @@ and ambiguity still fails closed.
   Pre-dispatch work, waits, refs, and accessibility caches must consume the
   session epoch before those features can claim complete lock-transition
   cancellation.
+- Linux snapshot traversal and semantic effects use separate fresh killable
+  worker processes. The daemon validates the bounded private snapshot reply and
+  issues public refs only after successful decoding. The Cache/object event
+  reconciler uses a listener epoch, local sequence, snapshot barrier and bounded
+  dirty set; listener loss, sequence gaps and overflow invalidate it. The
+  current v0.1 correctness path still performs a fresh isolated snapshot rather
+  than trusting an event-derived incremental tree, so missing events reduce
+  performance rather than returning silently stale state.
+- Worker process isolation contains hangs and ordinary crashes, but is not a
+  sandbox against a malicious process already running as the same Unix UID.
+  This is consistent with the Unix-socket trust non-claim.
 - Strong executable identity requires the single user daemon to resolve
   `/proc/<pid>/exe` and read `/proc/<pid>/stat`. The packaged user unit omits
   four mount-namespace directives that make those reads fail on Ubuntu 26.04;

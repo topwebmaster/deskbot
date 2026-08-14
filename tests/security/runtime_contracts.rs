@@ -15,10 +15,31 @@ fn epochs() -> Epochs {
     Epochs {
         daemon: Uuid::nil(),
         platform: 1,
+        session: 1,
         policy: 1,
         window_lifetime: 1,
         generation: 1,
     }
+}
+
+#[test]
+fn session_epoch_change_invalidates_accessibility_action_before_dispatch() {
+    let mut references = ReferenceRegistry::default();
+    let action_ref = references.issue_action(
+        epochs(),
+        "opaque-window",
+        "provider-node",
+        ActionTarget {
+            kind: ActionKind::Invoke,
+            provider_action_key: Some("provider-default-action".into()),
+        },
+    );
+    let mut after_lock = epochs();
+    after_lock.session += 1;
+    assert!(matches!(
+        references.resolve_action(&action_ref, after_lock, ActionKind::Invoke),
+        Err(deskbot_core::ReferenceError::Stale)
+    ));
 }
 
 struct RecordingSink {

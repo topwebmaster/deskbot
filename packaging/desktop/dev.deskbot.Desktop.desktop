@@ -8,6 +8,7 @@ Comment=Local semantic desktop control
 Comment[ru]=Локальное семантическое управление приложениями
 Exec=/usr/bin/deskbot
 Icon=dev.deskbot.Desktop
+Keywords=automation;accessibility;MCP;desktop;
 Terminal=false
 Categories=Utility;Accessibility;
 StartupNotify=true

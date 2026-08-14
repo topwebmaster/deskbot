@@ -17,6 +17,17 @@ test("DB-PACK-002 maintainer scripts never enable user integration", async () =>
   }
 });
 
+test("Debian metadata includes policy, legal and operator documentation", async () => {
+  const control = await read("packaging/debian/control.in");
+  const build = await read("packaging/build-deb.sh");
+  assert.match(control, /^Maintainer: .+ <[^>]+@[^>]+>$/m);
+  assert.match(control, /^Depends: libc6,/m);
+  assert.match(build, /usr\/share\/doc\/deskbot\/copyright/);
+  assert.match(build, /usr\/share\/doc\/deskbot\/changelog\.gz/);
+  assert.match(build, /usr\/share\/man\/man1\/deskbot\.1\.gz/);
+  assert.match(build, /DEBIAN\/md5sums/);
+});
+
 test("DB-PACK-001 package stages all declared entrypoints", async () => {
   const build = await read("packaging/build-deb.sh");
   for (const destination of [

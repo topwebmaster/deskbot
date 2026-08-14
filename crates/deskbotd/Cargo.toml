@@ -8,6 +8,7 @@ rust-version.workspace = true
 [dependencies]
 async-trait.workspace = true
 deskbot-core = { path = "../deskbot-core" }
+deskbot-atspi = { path = "../deskbot-atspi" }
 deskbot-platform = { path = "../deskbot-platform" }
 deskbot-platform-gnome = { path = "../deskbot-platform-gnome" }
 deskbot-protocol = { path = "../deskbot-protocol" }

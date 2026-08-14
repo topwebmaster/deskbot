@@ -1,13 +1,45 @@
+# Rust build artifacts
 /target/
-/.worktrees/
-/.deskbot-git/
+**/*.rs.bk
+Cargo.lock.bak
+
+# Node & UI build artifacts
 **/node_modules/
 **/dist/
+**/dist-packages/
 **/.vite/
 *.tsbuildinfo
 ui/vite.config.js
 ui/vite.config.d.ts
-**/__pycache__/
+
+# Tauri
 src-tauri/gen/
+src-tauri/target/
+
+# Debian packages & distribution
 *.deb
+*.deb.sha256
+dist/
+dist-packages/
+
+# Python & testing caches
+**/__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+
+# IDE & OS temporary files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
 *.log
+.codex/
+
+# Worktrees & alternate repositories
+/.worktrees/
+/.deskbot-git/

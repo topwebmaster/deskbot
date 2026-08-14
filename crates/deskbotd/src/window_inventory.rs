@@ -10,21 +10,46 @@ use thiserror::Error;
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
-struct ReconnectingGnomeProvider;
+struct ReconnectingGnomeProvider {
+    current: Mutex<
+        Option<deskbot_platform_gnome::GnomeWindowProvider<deskbot_platform_gnome::DbusShellApi>>,
+    >,
+}
+
+impl ReconnectingGnomeProvider {
+    fn new() -> Self {
+        Self {
+            current: Mutex::new(None),
+        }
+    }
+}
 
 #[async_trait::async_trait]
 impl WindowProvider for ReconnectingGnomeProvider {
     async fn snapshot(&self) -> Result<deskbot_platform::WindowSet, PlatformError> {
         let api = deskbot_platform_gnome::DbusShellApi::connect().await?;
-        deskbot_platform_gnome::GnomeWindowProvider::new(api)
-            .snapshot()
+        let provider = deskbot_platform_gnome::GnomeWindowProvider::new(api);
+        let snapshot = provider.snapshot().await?;
+        *self.current.lock().await = Some(provider);
+        Ok(snapshot)
+    }
+
+    async fn activate(&self, handle: &PlatformWindowHandle) -> Result<(), PlatformError> {
+        let provider = self.current.lock().await;
+        provider
+            .as_ref()
+            .ok_or(PlatformError::Unavailable)?
+            .activate(handle)
             .await
     }
 
-    async fn activate(&self, _handle: &PlatformWindowHandle) -> Result<(), PlatformError> {
-        // Focus requires a registry-bound provider instance and audit/idempotency
-        // orchestration; it is deliberately not advertised by this read slice.
-        Err(PlatformError::Unavailable)
+    async fn capture(&self, handle: &PlatformWindowHandle) -> Result<String, PlatformError> {
+        let provider = self.current.lock().await;
+        provider
+            .as_ref()
+            .ok_or(PlatformError::Unavailable)?
+            .capture(handle)
+            .await
     }
 }
 
@@ -34,12 +59,19 @@ pub(crate) enum InventoryError {
     Platform(#[from] PlatformError),
     #[error("authorization policy is ambiguous")]
     AmbiguousPolicy,
+    #[error("target is unavailable")]
+    TargetUnavailable,
+    #[error("focus was not confirmed")]
+    FocusDenied,
 }
 
 #[derive(Default)]
 struct Registry {
     epoch: Option<u64>,
     public_ids: HashMap<PlatformWindowHandle, String>,
+    records: HashMap<PlatformWindowHandle, WindowRecord>,
+    lifetimes: HashMap<PlatformWindowHandle, u64>,
+    next_lifetime: u64,
 }
 
 /// Connects one platform provider to the policy-safe public window model.
@@ -55,9 +87,30 @@ struct ResolvedIdentity {
     start_time: u64,
 }
 
+fn map_hints(
+    hints: Option<deskbot_core::AppIntegrationHints>,
+) -> Option<deskbot_protocol::IntegrationHints> {
+    hints.map(|h| deskbot_protocol::IntegrationHints {
+        apis: h.apis,
+        local_storage: h.local_storage,
+        cli_tools: h.cli_tools,
+        dbus_interfaces: h.dbus_interfaces,
+        recommended_fast_path: h.recommended_fast_path,
+    })
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct AuthorizedWindow {
+    pub(crate) public_id: String,
+    pub(crate) alias: String,
+    pub(crate) record: WindowRecord,
+    pub(crate) lifetime: u64,
+    pub(crate) integration_hints: Option<deskbot_protocol::IntegrationHints>,
+}
+
 impl WindowInventory {
     pub(crate) fn production() -> Self {
-        Self::new(Arc::new(ReconnectingGnomeProvider))
+        Self::new(Arc::new(ReconnectingGnomeProvider::new()))
     }
 
     pub(crate) fn new(provider: Arc<dyn WindowProvider>) -> Self {
@@ -118,8 +171,23 @@ impl WindowInventory {
             let PolicyDecision::Authorized(rule) = decision else {
                 continue;
             };
+            let integration_hints = map_hints(rule.integration_hints.clone()).or_else(|| {
+                rule.selectors
+                    .desktop_id
+                    .as_deref()
+                    .or(rule.desktop_id_for_launch.as_deref())
+                    .or(Some(rule.alias.as_str()))
+                    .and_then(deskbot_core::builtin_hints_for_desktop_id)
+                    .map(|h| deskbot_protocol::IntegrationHints {
+                        apis: h.apis,
+                        local_storage: h.local_storage,
+                        cli_tools: h.cli_tools,
+                        dbus_interfaces: h.dbus_interfaces,
+                        recommended_fast_path: h.recommended_fast_path,
+                    })
+            });
             if rule.permissions.contains(&Permission::Read) {
-                authorized.push((window, rule.alias.clone()));
+                authorized.push((window, rule.alias.clone(), integration_hints));
             }
         }
 
@@ -127,19 +195,35 @@ impl WindowInventory {
         if registry.epoch != Some(second.provider_epoch) {
             registry.epoch = Some(second.provider_epoch);
             registry.public_ids.clear();
+            registry.records.clear();
+            registry.lifetimes.clear();
         }
         let authorized_handles = authorized
             .iter()
-            .map(|(window, _)| window.handle.clone())
+            .map(|(window, _, _)| window.handle.clone())
             .collect::<std::collections::HashSet<_>>();
         registry
             .public_ids
+            .retain(|handle, _| authorized_handles.contains(handle));
+        registry
+            .records
+            .retain(|handle, _| authorized_handles.contains(handle));
+        registry
+            .lifetimes
             .retain(|handle, _| authorized_handles.contains(handle));
 
         let mut focused_window_id = None;
         let windows = authorized
             .into_iter()
-            .map(|(window, alias)| {
+            .map(|(window, alias, integration_hints)| {
+                registry
+                    .records
+                    .insert(window.handle.clone(), window.clone());
+                if !registry.lifetimes.contains_key(&window.handle) {
+                    registry.next_lifetime = registry.next_lifetime.saturating_add(1).max(1);
+                    let lifetime = registry.next_lifetime;
+                    registry.lifetimes.insert(window.handle.clone(), lifetime);
+                }
                 let public_id = registry
                     .public_ids
                     .entry(window.handle)
@@ -156,6 +240,7 @@ impl WindowInventory {
                     workspace: window.workspace,
                     minimized: window.minimized,
                     focused: window.focused,
+                    integration_hints,
                 }
             })
             .collect();
@@ -163,6 +248,116 @@ impl WindowInventory {
             windows,
             focused_window_id,
         })
+    }
+
+    /// Resolve an opaque public ID, or the currently focused authorized window,
+    /// against a freshly re-authorized inventory.
+    pub(crate) async fn resolve(
+        &self,
+        policy: &PolicySet,
+        requested: Option<&str>,
+    ) -> Result<AuthorizedWindow, InventoryError> {
+        let visible = self.list(policy).await?;
+        let public_id = requested
+            .map(str::to_owned)
+            .or(visible.focused_window_id)
+            .ok_or(InventoryError::TargetUnavailable)?;
+        let public = visible
+            .windows
+            .iter()
+            .find(|window| window.window_id == public_id)
+            .ok_or(InventoryError::TargetUnavailable)?;
+        let registry = self.registry.lock().await;
+        let (handle, _) = registry
+            .public_ids
+            .iter()
+            .find(|(_, id)| *id == &public_id)
+            .ok_or(InventoryError::TargetUnavailable)?;
+        let record = registry
+            .records
+            .get(handle)
+            .cloned()
+            .ok_or(InventoryError::TargetUnavailable)?;
+        let lifetime = *registry
+            .lifetimes
+            .get(handle)
+            .ok_or(InventoryError::TargetUnavailable)?;
+        Ok(AuthorizedWindow {
+            public_id,
+            alias: public.application_alias.clone(),
+            record,
+            lifetime,
+            integration_hints: public.integration_hints.clone(),
+        })
+    }
+
+    /// Activate exactly one currently authorized window and verify focus using
+    /// a fresh provider snapshot. Unknown and blocked selectors are identical.
+    pub(crate) async fn activate(
+        &self,
+        policy: &PolicySet,
+        window_id: Option<&str>,
+        alias: Option<&str>,
+    ) -> Result<String, InventoryError> {
+        if window_id.is_some() == alias.is_some() {
+            return Err(InventoryError::TargetUnavailable);
+        }
+        let visible = self.list(policy).await?;
+        let matches = visible
+            .windows
+            .iter()
+            .filter(|window| {
+                window_id.is_some_and(|id| window.window_id == id)
+                    || alias.is_some_and(|name| window.application_alias == name)
+            })
+            .collect::<Vec<_>>();
+        if matches.len() != 1 {
+            return Err(if matches.len() > 1 {
+                InventoryError::AmbiguousPolicy
+            } else {
+                InventoryError::TargetUnavailable
+            });
+        }
+        let public_id = matches[0].window_id.clone();
+        let handle = {
+            let registry = self.registry.lock().await;
+            registry
+                .public_ids
+                .iter()
+                .find_map(|(handle, id)| (id == &public_id).then(|| handle.clone()))
+                .ok_or(InventoryError::TargetUnavailable)?
+        };
+        self.provider
+            .activate(&handle)
+            .await
+            .map_err(|error| match error {
+                PlatformError::FocusDenied => InventoryError::FocusDenied,
+                PlatformError::InvalidHandle => InventoryError::TargetUnavailable,
+                other => InventoryError::Platform(other),
+            })?;
+        let verified = self.list(policy).await?;
+        if verified.focused_window_id.as_deref() != Some(public_id.as_str()) {
+            return Err(InventoryError::FocusDenied);
+        }
+        Ok(public_id)
+    }
+
+    /// Capture a screenshot of an authorized window.
+    pub(crate) async fn capture(
+        &self,
+        policy: &PolicySet,
+        requested: Option<&str>,
+    ) -> Result<(String, String), InventoryError> {
+        let target = self.resolve(policy, requested).await?;
+        let image_png_base64 =
+            self.provider
+                .capture(&target.record.handle)
+                .await
+                .map_err(|error| match error {
+                    PlatformError::InvalidHandle => InventoryError::TargetUnavailable,
+                    other => InventoryError::Platform(other),
+                })?;
+        Ok((target.public_id, image_png_base64))
     }
 
     async fn stable_identity(&self, window: &WindowRecord) -> Option<ResolvedIdentity> {
@@ -189,7 +384,21 @@ impl WindowInventory {
                 "desktop_id" => policy.desktop_id = Some(item.value.clone()),
                 "gtk_application_id" => policy.gtk_application_id = Some(item.value.clone()),
                 "wm_class" => policy.wm_class = Some(item.value.clone()),
+                "sandboxed_app_id" => {
+                    policy.snap = Some(item.value.clone());
+                    policy.flatpak_id = Some(item.value.clone());
+                }
+                "snap" => policy.snap = Some(item.value.clone()),
+                "flatpak_id" => policy.flatpak_id = Some(item.value.clone()),
                 _ => {}
+            }
+        }
+        if policy.snap.is_none() && executable.starts_with("/snap/") {
+            if let Some(snap_name) = executable
+                .strip_prefix("/snap/")
+                .and_then(|rest| rest.split('/').next())
+            {
+                policy.snap = Some(snap_name.to_string());
             }
         }
         Some(ResolvedIdentity {
@@ -266,6 +475,7 @@ mod tests {
             },
             desktop_id_for_launch: None,
             permissions: BTreeSet::from([Permission::Read]),
+            integration_hints: None,
         }])
         .unwrap()
     }
@@ -330,7 +540,7 @@ mod tests {
     async fn live_inventory_reports_authorized_calculator() {
         let policy = crate::config::load_policy(crate::config::config_path().as_deref()).unwrap();
         assert_eq!(policy.rules().len(), 1, "live policy rule count");
-        let probe = ReconnectingGnomeProvider;
+        let probe = ReconnectingGnomeProvider::new();
         let set = probe.snapshot().await.unwrap();
         assert!(set.windows.len() >= 2, "live GNOME window count");
         let inventory = WindowInventory::production();

@@ -11,6 +11,7 @@ sh packaging/build-deb.sh \
   tests/package/package-assembly.sh \
   tests/package/package-assembly.sh \
   tests/package/package-assembly.sh \
+  tests/package/package-assembly.sh \
   tests/package/fixtures/extension \
   "$deskbot_test_output"
 
@@ -19,6 +20,7 @@ dpkg-deb --info "$deskbot_test_deb" >/dev/null
 dpkg-deb --contents "$deskbot_test_deb" | grep -F './usr/bin/deskbot' >/dev/null
 dpkg-deb --contents "$deskbot_test_deb" | grep -F './usr/bin/deskbot-mcp' >/dev/null
 dpkg-deb --contents "$deskbot_test_deb" | grep -F './usr/libexec/deskbotd' >/dev/null
+dpkg-deb --contents "$deskbot_test_deb" | grep -F './usr/libexec/deskbot-atspi-worker' >/dev/null
 dpkg-deb --contents "$deskbot_test_deb" | grep -F './usr/lib/systemd/user/deskbotd.service' >/dev/null
 dpkg-deb --contents "$deskbot_test_deb" | grep -F './usr/share/gnome-shell/extensions/deskbot@deskbot/metadata.json' >/dev/null
 

@@ -9,6 +9,8 @@ use uuid::Uuid;
 pub struct Epochs {
     pub daemon: Uuid,
     pub platform: u64,
+    /// Changes on every lock, unlock, sleep, bus loss, or session transition.
+    pub session: u64,
     pub policy: u64,
     pub window_lifetime: u64,
     pub generation: u64,
@@ -144,6 +146,18 @@ impl ReferenceRegistry {
         })
     }
 
+    /// Resolve an opaque wire token without allowing callers to construct a
+    /// provider target. The token is still checked against every epoch.
+    pub fn resolve_action_token(
+        &self,
+        token: &str,
+        current: Epochs,
+        requested: ActionKind,
+    ) -> Result<ResolvedAction, ReferenceError> {
+        let reference = SnapshotReference(token.to_owned());
+        self.resolve_action(&reference, current, requested)
+    }
+
     /// Invalidate all issued capabilities after policy, lock, daemon or backend change.
     pub fn invalidate_all(&mut self) {
         self.entries.clear();
@@ -164,6 +178,7 @@ mod tests {
         Epochs {
             daemon: Uuid::nil(),
             platform: 1,
+            session: 1,
             policy: 2,
             window_lifetime: 3,
             generation: 4,
@@ -188,6 +203,7 @@ mod tests {
         variants.push(value);
         for mutate in [
             |e: &mut Epochs| e.platform += 1,
+            |e: &mut Epochs| e.session += 1,
             |e: &mut Epochs| e.policy += 1,
             |e: &mut Epochs| e.window_lifetime += 1,
             |e: &mut Epochs| e.generation += 1,

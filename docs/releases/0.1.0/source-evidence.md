@@ -1,22 +1,25 @@
 # Source evidence
 
-Status: Phase 0/1 source skeleton and native build verified, release incomplete. Because the
-workspace reserves a read-only placeholder `.git`, source history is stored in
-the local alternate object store `.deskbot-git`. The baseline commit before this
-evidence amendment was `27aa96c0ed2094464720717c7aa63fe4e662a0f4`; the final
-evidence commit is obtained with
-`git --git-dir=.deskbot-git --work-tree=. rev-parse HEAD`.
+Status: integrated development candidate and native build verified; ready for
+open-source GitHub publication under Apache-2.0. Standard `.git` repository
+structure, GitHub Actions workflows, issue templates, and governance files
+are verified.
 
-Verified on 2026-08-13:
+Verified through 2026-08-14:
 
-- portable Rust workspace excluding native Tauri: 46 unit/contract tests passed;
-- GNOME extension static contract: 3 tests passed; JSON, XML and JavaScript parsed;
-- UI source contracts: 4 tests passed;
+- real Linux AT-SPI transport, PID-scoped discovery, bounded snapshots,
+  protected-value handling and killable semantic worker are implemented;
+- the AT-SPI suite passed 41 tests with one live-only test ignored; the separate
+  security contract target passed 4/4;
+- `deskbot-core` passed 18 tests, protocol/framing 6, MCP 5, fake platform 1,
+  GNOME platform adapter 19, GNOME static Python contracts 6, and daemon 36
+  with two live-only tests ignored;
+- UI source contracts passed 12/12;
 - UI TypeScript and Vite production build passed;
 - native Tauri compilation and optimized linking passed after installing the
   Ubuntu development libraries and adding the required application icon;
 - rendered browser navigation, RU/EN switch and no horizontal overflow passed at 1280x800, 820x1180 and 390x844;
-- package lifecycle/static layout: 3 tests passed, and the same assembler then
+- package static/layout/reproducibility contracts passed 4/4, and the same assembler then
   produced a package containing the real release binaries;
 - MCP stdio smoke returned initialize and the additive seven-tool registry with
   JSON-RPC-only stdout;
@@ -25,15 +28,15 @@ Verified on 2026-08-13:
   and wire redaction tests passed; a host GIO dispatch smoke also passed;
 - documentation contract script passed.
 
-An independent security review then caused the following contract fixes before
-real dispatch is connected: invoke no longer accepts provider action names;
-runtime MCP inputs reject forbidden fields; refs must match the authorized
-window; audit errors distinguish pre-dispatch intent from post-dispatch outcome;
-IPC uses effective-UID trust, validates runtime-directory ownership/mode, limits
-connections/requests, and times out partial frames.
+The integrated runtime now includes exact operation-bound refs, persistent
+control-plane inventory consent, peer-PID rate buckets, 16-per-peer/64-global
+wait bounds, MCP cancellation forwarding, launch/idempotency coalescing,
+fail-closed audit rotation, worker/cache isolation contracts, effective-UID
+trust, runtime-directory validation and bounded partial-frame handling.
 
-Not verified: standard `.git` interoperability, real AT-SPI transport/process kill,
-daemon orchestration, control socket integration, installed system,
-live GNOME/Wayland, XWayland, Snap Firefox, lintian, reproducibility from a frozen
-exact SHA, or release acceptance. Native linking and local real-package assembly
-are verified separately in `package-evidence.md`.
+Not verified: a clean source tree/frozen release SHA, standard `.git`
+interoperability, clean target VM, final-real-binary reproducibility,
+or full release acceptance. Real daemon/control integration, installed
+GNOME/Wayland, native and deterministic XWayland Calculator semantics, and the
+honest unsupported Snap Firefox probe are recorded separately in
+`installed-evidence.md`, `behavior-evidence.md`, and the dated GNOME evidence.

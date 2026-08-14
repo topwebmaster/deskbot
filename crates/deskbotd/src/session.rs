@@ -32,6 +32,7 @@ const REQUIRED_WATCHERS: u8 = WATCH_SCREEN_ACTIVE
 /// Supplies a fresh, fail-closed session state for each model-plane request.
 pub(crate) trait SessionObserver: Send + Sync {
     fn refresh_state(&self) -> Pin<Box<dyn Future<Output = SessionState> + Send + '_>>;
+    fn session_epoch(&self) -> u64;
 }
 
 /// Direct GNOME `ScreenShield` observation corroborated by `systemd-logind`.
@@ -48,6 +49,13 @@ impl GnomeSessionObserver {
         start_continuous_watchers(observer.gate.clone());
         observer
     }
+
+    /// Register a synchronous cancellation hook. Security events invoke the
+    /// hook before their signal handler returns, so action dispatch does not
+    /// depend on an async polling interval.
+    pub(crate) fn on_invalidation(&self, hook: Arc<dyn Fn() + Send + Sync>) {
+        self.gate.on_invalidation(hook);
+    }
 }
 
 impl SessionObserver for GnomeSessionObserver {
@@ -61,6 +69,10 @@ impl SessionObserver for GnomeSessionObserver {
             self.gate.commit_refresh(refresh, observed).state
         })
     }
+
+    fn session_epoch(&self) -> u64 {
+        self.gate.snapshot().session_epoch
+    }
 }
 
 /// A fail-closed publication gate shared by request refreshes and continuous
@@ -69,9 +81,19 @@ impl SessionObserver for GnomeSessionObserver {
 /// An event invalidates the last observation before any asynchronous
 /// re-query. A refresh is accepted only if no event occurred after it began,
 /// preventing a stale `Unlocked` result from reopening the model plane.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub(crate) struct SessionGate {
     inner: Mutex<GateState>,
+    invalidation_hooks: Mutex<Vec<Arc<dyn Fn() + Send + Sync>>>,
+}
+
+impl std::fmt::Debug for SessionGate {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("SessionGate")
+            .field("snapshot", &self.snapshot())
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -115,7 +137,15 @@ impl SessionGate {
                 required_watchers,
                 ..GateState::default()
             }),
+            invalidation_hooks: Mutex::new(Vec::new()),
         }
+    }
+
+    fn on_invalidation(&self, hook: Arc<dyn Fn() + Send + Sync>) {
+        self.invalidation_hooks
+            .lock()
+            .expect("session invalidation hook mutex poisoned")
+            .push(hook);
     }
 
     pub(crate) fn begin_refresh(&self) -> RefreshTicket {
@@ -136,6 +166,7 @@ impl SessionGate {
             // require another complete two-source refresh.
             return inner.snapshot();
         }
+        let mut invalidated = false;
         if observed != inner.state {
             inner.state = observed;
             // A transition into any non-unlocked state invalidates all work.
@@ -143,9 +174,15 @@ impl SessionGate {
             // already made old leases stale.
             if !observed.permits_model_plane() {
                 inner.session_epoch = inner.session_epoch.saturating_add(1);
+                invalidated = true;
             }
         }
-        inner.snapshot()
+        let snapshot = inner.snapshot();
+        drop(inner);
+        if invalidated {
+            self.notify_invalidation();
+        }
+        snapshot
     }
 
     /// Fail closed immediately for owner loss/replacement, property changes,
@@ -188,6 +225,8 @@ impl SessionGate {
         inner.revision = inner.revision.saturating_add(1);
         inner.session_epoch = inner.session_epoch.saturating_add(1);
         inner.state = SessionState::Unknown;
+        drop(inner);
+        self.notify_invalidation();
     }
 
     fn publish_event(&self, state: SessionState) -> GateSnapshot {
@@ -195,7 +234,21 @@ impl SessionGate {
         inner.revision = inner.revision.saturating_add(1);
         inner.session_epoch = inner.session_epoch.saturating_add(1);
         inner.state = state;
-        inner.snapshot()
+        let snapshot = inner.snapshot();
+        drop(inner);
+        self.notify_invalidation();
+        snapshot
+    }
+
+    fn notify_invalidation(&self) {
+        let hooks = self
+            .invalidation_hooks
+            .lock()
+            .expect("session invalidation hook mutex poisoned")
+            .clone();
+        for hook in hooks {
+            hook();
+        }
     }
 }
 
@@ -542,12 +595,17 @@ pub(crate) mod test_support {
                 .unwrap_or(SessionState::Unknown);
             Box::pin(async move { state })
         }
+
+        fn session_epoch(&self) -> u64 {
+            1
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     fn observation() -> Observation {
         let display = (
@@ -672,6 +730,21 @@ mod tests {
         let first = gate.invalidate();
         let second = gate.invalidate();
         assert!(second.session_epoch > first.session_epoch);
+    }
+
+    #[test]
+    fn invalidation_hook_runs_synchronously_with_security_event() {
+        let gate = SessionGate::default();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let observed = calls.clone();
+        gate.on_invalidation(Arc::new(move || {
+            observed.fetch_add(1, Ordering::SeqCst);
+        }));
+
+        gate.observe_locked();
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        gate.observe_transition();
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
     }
 
     #[test]

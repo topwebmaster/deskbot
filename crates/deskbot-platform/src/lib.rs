@@ -115,6 +115,10 @@ pub enum PlatformError {
 pub trait WindowProvider: Send + Sync {
     async fn snapshot(&self) -> Result<WindowSet, PlatformError>;
     async fn activate(&self, handle: &PlatformWindowHandle) -> Result<(), PlatformError>;
+    async fn capture(&self, handle: &PlatformWindowHandle) -> Result<String, PlatformError> {
+        let _ = handle;
+        Err(PlatformError::Unavailable)
+    }
 }
 
 pub trait WindowA11yBinder: Send + Sync {

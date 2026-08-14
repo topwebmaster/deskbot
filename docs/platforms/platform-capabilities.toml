@@ -3,66 +3,248 @@ schema_version = 1
 [[environment]]
 id = "ubuntu-26.04-gnome-50-wayland-amd64"
 os = "Ubuntu 26.04"
-desktop = "GNOME 50"
+desktop = "GNOME 50.1"
 session = "wayland"
 architecture = "amd64"
 
 [[capability]]
 id = "windows.enumerate"
 environment = "ubuntu-26.04-gnome-50-wayland-amd64"
-status = "experimental"
-mechanism = "Meta.Display via dev.deskbot.Shell1"
-limitations = "Not live-verified yet"
-quality = "unavailable"
+status = "supported"
+mechanism = "Meta.Display inventory via dev.deskbot.Shell1 GetSnapshot"
+limitations = "Only normal, dialog and modal-dialog non-skip-taskbar windows"
+quality = "authoritative"
+tested_environments = ["Ubuntu 26.04 amd64; GNOME Shell 50.1; native Wayland session"]
 evidence_test_id = "DB-GNOME-001"
-last_verified = "2026-08-13"
+last_verified = "2026-08-14"
+
+[[capability]]
+id = "windows.events"
+environment = "ubuntu-26.04-gnome-50-wayland-amd64"
+status = "supported"
+mechanism = "Shell invalidation signals followed by authoritative GetSnapshot reconciliation"
+limitations = "Signal count/order is not authoritative; consumers reconcile the full snapshot"
+quality = "authoritative"
+tested_environments = ["Ubuntu 26.04 amd64; GNOME Shell 50.1; XWayland xmessage fixture"]
+evidence_test_id = "DB-GNOME-001"
+last_verified = "2026-08-14"
+
+[[capability]]
+id = "windows.minimized"
+environment = "ubuntu-26.04-gnome-50-wayland-amd64"
+status = "supported"
+mechanism = "Meta.Window minimized state in reconciled snapshots"
+limitations = "Live proof is the deterministic XWayland xmessage fixture"
+quality = "authoritative"
+tested_environments = ["Ubuntu 26.04 amd64; GNOME Shell 50.1; XWayland xmessage fixture"]
+evidence_test_id = "DB-GNOME-001"
+last_verified = "2026-08-14"
+
+[[capability]]
+id = "windows.workspace"
+environment = "ubuntu-26.04-gnome-50-wayland-amd64"
+status = "supported"
+mechanism = "Meta.Workspace index in reconciled snapshots"
+limitations = "Unknown workspace remains null; live proof is the deterministic XWayland fixture"
+quality = "authoritative"
+tested_environments = ["Ubuntu 26.04 amd64; GNOME Shell 50.1; XWayland xmessage fixture"]
+evidence_test_id = "DB-GNOME-001"
+last_verified = "2026-08-14"
+
+[[capability]]
+id = "windows.activate"
+environment = "ubuntu-26.04-gnome-50-wayland-amd64"
+status = "supported"
+mechanism = "GNOME Shell Main.activateWindow on an epoch-bound private handle"
+limitations = "Success requires focus confirmation; compositor may deny activation"
+quality = "authoritative"
+tested_environments = ["Ubuntu 26.04 amd64; GNOME Shell 50.1; XWayland xmessage fixture"]
+evidence_test_id = "DB-GNOME-001"
+last_verified = "2026-08-14"
+
+[[capability]]
+id = "windows.focus_verify"
+environment = "ubuntu-26.04-gnome-50-wayland-amd64"
+status = "supported"
+mechanism = "Observed equality with global.display.focus_window after activation"
+limitations = "One-second confirmation window; denial is FOCUS_DENIED"
+quality = "authoritative"
+tested_environments = ["Ubuntu 26.04 amd64; GNOME Shell 50.1; XWayland xmessage fixture"]
+evidence_test_id = "DB-GNOME-001"
+last_verified = "2026-08-14"
+
+[[capability]]
+id = "windows.backend_classification"
+environment = "ubuntu-26.04-gnome-50-wayland-amd64"
+status = "supported"
+mechanism = "Meta.Window.get_client_type()"
+limitations = "Classifies native Wayland versus XWayland; does not imply accessibility support"
+quality = "authoritative"
+tested_environments = ["Ubuntu 26.04 amd64; GNOME Shell 50.1; Wayland and XWayland fixtures"]
+evidence_test_id = "DB-GNOME-001"
+last_verified = "2026-08-14"
 
 [[capability]]
 id = "windows.xwayland"
 environment = "ubuntu-26.04-gnome-50-wayland-amd64"
-status = "unsupported"
-mechanism = "No released binding"
-limitations = "Deterministic XWayland spike and live E2E pending"
-quality = "unavailable"
+status = "partial"
+mechanism = "Mutter X11 classification plus PID/title verified-fallback AT-SPI binding"
+limitations = "Full semantic proof is limited to the deterministic GTK Calculator fixture; arbitrary X11 apps are not claimed"
+quality = "verified_fallback"
+tested_environments = ["Ubuntu 26.04 amd64; GNOME Shell 50.1; GNOME Calculator with GDK_BACKEND=x11"]
 evidence_test_id = "DB-XWAYLAND-001"
-last_verified = "2026-08-13"
+last_verified = "2026-08-14"
 
 [[capability]]
-id = "applications.snap-firefox-a11y"
+id = "identity.process"
 environment = "ubuntu-26.04-gnome-50-wayland-amd64"
-status = "unsupported"
-mechanism = "No authoritative mapping evidence"
-limitations = "May be promoted only after live Snap Firefox binding evidence"
-quality = "unavailable"
+status = "supported"
+mechanism = "Kernel PID plus /proc executable, UID and process start-time revalidation"
+limitations = "PID alone is never authorization; unavailable evidence fails closed"
+quality = "authoritative"
+tested_environments = ["Ubuntu 26.04 amd64; native and XWayland Calculator fixtures"]
+evidence_test_id = "DB-XWAYLAND-001"
+last_verified = "2026-08-14"
+
+[[capability]]
+id = "identity.sandbox"
+environment = "ubuntu-26.04-gnome-50-wayland-amd64"
+status = "partial"
+mechanism = "Mutter sandbox ID, cgroup and configured Snap/Flatpak selector evidence"
+limitations = "Live Snap Firefox identity was observed, but its accessibility tree remained unavailable"
+quality = "authoritative"
+tested_environments = ["Ubuntu 26.04 amd64; Snap Firefox 153.0.4-1 revision 8754"]
 evidence_test_id = "DB-SNAP-001"
-last_verified = "2026-08-13"
+last_verified = "2026-08-14"
 
 [[capability]]
 id = "a11y.bind_authoritative"
 environment = "ubuntu-26.04-gnome-50-wayland-amd64"
 status = "experimental"
-mechanism = "Meta.Window a11y-dbus-name and a11y-object-path"
-limitations = "Toolkit-dependent"
+mechanism = "Exact Meta.Window a11y-dbus-name and a11y-object-path candidate match"
+limitations = "Contract-tested; tested Calculator fixtures did not publish the complete hint pair"
 quality = "authoritative"
+tested_environments = ["Rust GNOME adapter contract fixtures on Ubuntu 26.04 amd64"]
 evidence_test_id = "DB-BIND-001"
-last_verified = "2026-08-13"
+last_verified = "2026-08-14"
+
+[[capability]]
+id = "a11y.bind_verified_fallback"
+environment = "ubuntu-26.04-gnome-50-wayland-amd64"
+status = "supported"
+mechanism = "Unique same-PID and exact normalized-title top-level after complete candidate discovery"
+limitations = "Live support is proven for native Wayland and XWayland GTK Calculator fixtures only"
+quality = "verified_fallback"
+tested_environments = ["Ubuntu 26.04 amd64; GNOME Shell 50.1; native and XWayland GNOME Calculator"]
+evidence_test_id = "DB-BIND-001"
+last_verified = "2026-08-14"
+
+[[capability]]
+id = "applications.snap-firefox-a11y"
+environment = "ubuntu-26.04-gnome-50-wayland-amd64"
+status = "unsupported"
+mechanism = "Same-PID AT-SPI application root returned Access denied for GetChildren"
+limitations = "No verified top-level candidate; no coordinate, screenshot, OCR or synthetic fallback"
+quality = "unavailable"
+tested_environments = ["Ubuntu 26.04 amd64; Snap Firefox 153.0.4-1 revision 8754"]
+evidence_test_id = "DB-SNAP-001"
+last_verified = "2026-08-14"
+
+[[capability]]
+id = "session.lock_observe"
+environment = "ubuntu-26.04-gnome-50-wayland-amd64"
+status = "experimental"
+mechanism = "Fail-closed reconciliation of GNOME ScreenShield and logind plus continuous invalidation watchers"
+limitations = "Source fault/race contracts pass; an unattended real screen-lock release gate was not run"
+quality = "authoritative"
+tested_environments = ["Ubuntu 26.04 amd64 source contracts and unlocked live session"]
+evidence_test_id = "DB-SEC-002"
+last_verified = "2026-08-14"
 
 [[capability]]
 id = "launcher.xdg"
 environment = "ubuntu-26.04-gnome-50-wayland-amd64"
-status = "experimental"
-mechanism = "GDesktopAppInfo/GAppInfo"
-limitations = "Readiness is coordinated separately"
+status = "supported"
+mechanism = "GDesktopAppInfo/GAppInfo launch by policy-resolved desktop ID"
+limitations = "GIO acceptance is not readiness; the installed smoke observes an authorized window separately"
 quality = "authoritative"
+tested_environments = ["Ubuntu 26.04 amd64 development host; final installed deskbot 0.1.0 executable payload; GNOME Calculator"]
 evidence_test_id = "DB-LAUNCH-001"
-last_verified = "2026-08-13"
+last_verified = "2026-08-14"
+
+[[capability]]
+id = "launcher.activation_token"
+environment = "ubuntu-26.04-gnome-50-wayland-amd64"
+status = "unsupported"
+mechanism = "No activation-token handoff in v0.1"
+limitations = "Launch uses GIO only and does not claim focus/readiness"
+quality = "unavailable"
+tested_environments = ["Ubuntu 26.04 amd64 source inspection"]
+evidence_test_id = "DB-LAUNCH-001"
+last_verified = "2026-08-14"
+
+[[capability]]
+id = "service.systemd_user"
+environment = "ubuntu-26.04-gnome-50-wayland-amd64"
+status = "supported"
+mechanism = "Explicitly enabled systemd user service running /usr/libexec/deskbotd"
+limitations = "Three user-manager-incompatible Protect* directives are omitted; package installation never enables the unit"
+quality = "authoritative"
+tested_environments = ["Ubuntu 26.04 amd64 development host; systemd user manager"]
+evidence_test_id = "DB-PACK-002"
+last_verified = "2026-08-14"
+
+[[capability]]
+id = "service.xdg_autostart"
+environment = "ubuntu-26.04-gnome-50-wayland-amd64"
+status = "unsupported"
+mechanism = "No XDG autostart file is shipped"
+limitations = "v0.1 uses explicit systemd user enablement"
+quality = "unavailable"
+tested_environments = ["deskbot 0.1.0 package layout inspection"]
+evidence_test_id = "DB-PACK-001"
+last_verified = "2026-08-14"
+
+[[capability]]
+id = "integration.enable_programmatically"
+environment = "ubuntu-26.04-gnome-50-wayland-amd64"
+status = "partial"
+mechanism = "Explicit Tauri command invokes fixed systemctl, gnome-extensions and gsettings arguments"
+limitations = "A newly installed system extension may require a new GNOME session; no arbitrary command input is accepted"
+quality = "authoritative"
+tested_environments = ["Ubuntu 26.04 amd64 development-host installation"]
+evidence_test_id = "DB-UI-001"
+last_verified = "2026-08-14"
+
+[[capability]]
+id = "tray.appindicator"
+environment = "ubuntu-26.04-gnome-50-wayland-amd64"
+status = "partial"
+mechanism = "Tauri tray through Ubuntu libappindicator integration"
+limitations = "Package and settings lifecycle are verified; a clean-image visual tray gate is pending"
+quality = "authoritative"
+tested_environments = ["Ubuntu 26.04 amd64 development host"]
+evidence_test_id = "DB-UI-001"
+last_verified = "2026-08-14"
+
+[[capability]]
+id = "tray.status_notifier"
+environment = "ubuntu-26.04-gnome-50-wayland-amd64"
+status = "experimental"
+mechanism = "Tauri/AppIndicator platform bridge"
+limitations = "No direct StatusNotifierItem conformance evidence; tray absence must not affect daemon or settings"
+quality = "verified_fallback"
+tested_environments = ["Ubuntu 26.04 amd64 source/package contracts"]
+evidence_test_id = "DB-UI-001"
+last_verified = "2026-08-14"
 
 [[capability]]
 id = "package.deb"
 environment = "ubuntu-26.04-gnome-50-wayland-amd64"
-status = "experimental"
-mechanism = "Tauri Debian bundle plus package overlay"
-limitations = "Clean-install evidence pending"
+status = "partial"
+mechanism = "Deterministic dpkg-deb assembly with Tauri GUI, daemon, MCP, worker, extension and user unit"
+limitations = "Lintian and development-host install passed; lifecycle passed in an isolated dpkg root; clean GNOME VM remains pending"
 quality = "authoritative"
+tested_environments = ["Ubuntu 26.04 amd64 development host", "disposable isolated dpkg root"]
 evidence_test_id = "DB-PACK-001"
-last_verified = "2026-08-13"
+last_verified = "2026-08-14"

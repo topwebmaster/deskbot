@@ -51,6 +51,18 @@ Authorization does not prove that an AT-SPI top-level belongs to the window.
 Binding is a second, fail-closed decision. Both checks must succeed before any
 provider method is called.
 
+Accessibility candidate discovery is scoped to the already-authorized window
+PID. Deskbot asks the accessibility bus daemon for each registered
+application's Unix peer PID before calling that application's accessible
+objects. A successfully obtained different PID proves that application cannot
+be a candidate for this binding, so it is skipped and its inaccessibility does
+not make the target-scoped result incomplete. A matching PID or a PID lookup
+failure remains relevant. Failure to enumerate or read binding evidence from
+such an application marks discovery incomplete, so PID/title fallback cannot
+claim uniqueness. Exact authoritative Mutter bus/path hints may still bind a
+unique discovered candidate; no inaccessible unrelated application weakens
+ambiguity handling for the authorized PID.
+
 ## Epochs and revocation
 
 A server-issued ref is stored in an in-memory registry and bound to the tuple:
@@ -91,6 +103,45 @@ Under the per-window serialization guard, execution order is:
 
 Failure in steps 1–5 guarantees no dispatch. A deadline after step 6 may return
 `OUTCOME_UNKNOWN`; idempotency state prevents blind replay.
+
+AT-SPI side effects cross a separate process boundary after audit. The parent
+starts a fresh worker scoped to one confirmed application/top-level/target,
+sends only non-sensitive setup, waits for `READY`, rechecks `session_epoch`, and
+only then sends the execute marker and any sensitive text over stdin. Session
+change or setup timeout before that marker guarantees no provider dispatch.
+Timeout, worker crash, or cancellation after the marker returns
+`OUTCOME_UNKNOWN` and kills/reaps the process. Repeated failures open a circuit
+only for the affected AT-SPI application bus identity.
+
+Before emitting `READY`, the worker follows at most 64 bounded
+`Accessible.Parent` links and requires the target chain to terminate at the
+exact top-level selected by the platform binder. Same application bus identity
+alone is insufficient. Cycles, null parents, excessive depth, a different
+top-level, or any provider failure reject the request without an execute marker.
+The worker also re-reads the advertised action descriptor. Invoke refs bind the
+index and an exact length-delimited encoding of name, description, and
+keybinding; selection refs bind the index, child object identity, and bounded
+accessible name. Reorder, path reuse, descriptor mutation, or child replacement
+therefore fails closed instead of applying the old numeric index to new UI
+state. These identities remain inside the opaque in-memory ref registry and
+private worker protocol; they are never serialized to MCP.
+
+`select` additionally carries the requested value as sensitive post-`READY`
+payload. It must exactly equal the currently re-read child accessible name
+before `SelectChild` is called. The legacy internal worker form lacking that
+value is retained only for source transition and is always rejected before a
+worker is spawned.
+
+The runner accepts an absolute caller deadline. Expiry before spawn, after
+setup, or immediately before `EXECUTE` returns guaranteed-no-dispatch
+`DEADLINE_EXCEEDED`; after `EXECUTE` it kills the worker and returns
+`OUTCOME_UNKNOWN`. Both setup and action waits use the smaller of their local
+budget and the remaining caller deadline.
+
+After execute, the parent polls both the worker response and session epoch at
+intervals no greater than 20 milliseconds. A lock transition therefore kills
+the worker promptly rather than waiting for the full action deadline, while
+still reporting unknown outcome because dispatch may already have occurred.
 
 ## Continuous session gate
 

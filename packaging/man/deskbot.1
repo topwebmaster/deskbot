@@ -1,0 +1,28 @@
+.TH DESKBOT 1 "August 2026" "Deskbot 0.1.0" "User Commands"
+.SH NAME
+deskbot \- open the Deskbot local control panel
+.SH SYNOPSIS
+.B deskbot
+.SH DESCRIPTION
+.B deskbot
+opens the local settings window for Deskbot. The panel reports daemon,
+GNOME extension, accessibility, session, and MCP health; manages explicit
+application permissions; and displays authenticated connections and redacted
+audit events.
+.PP
+Starting a second instance restores and focuses the existing settings window.
+Closing the window hides it when a tray implementation is available.
+.SH SECURITY
+Installation does not enable the daemon, GNOME extension, accessibility, or
+installed-application inventory disclosure. These operations require explicit
+interaction in the control panel.
+.SH FILES
+.TP
+.I $XDG_CONFIG_HOME/deskbot/config.toml
+Per-user authorization and consent configuration.
+.TP
+.I $XDG_RUNTIME_DIR/deskbot-control.sock
+Same-user control-plane socket.
+.SH SEE ALSO
+.BR deskbot-mcp (1),
+.BR systemctl (1)

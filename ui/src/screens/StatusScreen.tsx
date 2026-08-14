@@ -13,6 +13,7 @@ export function StatusScreen({ client, t }: Props) {
   const [status, setStatus] = useState<DeskbotStatus>();
   const [error, setError] = useState<string>();
   const [enablement, setEnablement] = useState<string>();
+  const [enabling, setEnabling] = useState(false);
 
   useEffect(() => {
     void client.status().then(setStatus).catch((cause: unknown) => setError(String(cause)));
@@ -20,11 +21,16 @@ export function StatusScreen({ client, t }: Props) {
 
   const enable = async () => {
     setError(undefined);
+    setEnablement(undefined);
+    setEnabling(true);
     try {
       const result = await client.enableIntegration();
       setEnablement(`${result.state}: ${result.detail}`);
+      setStatus(await client.status());
     } catch (cause) {
       setError(String(cause));
+    } finally {
+      setEnabling(false);
     }
   };
 
@@ -59,7 +65,9 @@ export function StatusScreen({ client, t }: Props) {
       )}
       <div className="consent-card">
         <div><p className="step-label">{t("explicitConsent")}</p><h2>{t("enable")}</h2><p>{t("enableWarning")}</p></div>
-        <button type="button" onClick={() => void enable()}>{t("enable")}</button>
+        <button disabled={enabling} type="button" onClick={() => void enable()}>
+          {enabling ? t("enabling") : t("enable")}
+        </button>
       </div>
       {enablement && <p className="result-banner" role="status">{enablement}</p>}
     </section>

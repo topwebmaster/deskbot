@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { chromium } from "/home/ram/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs";
+import { chromium } from "playwright";
 
-const browser = await chromium.launch({ headless: true, executablePath: "/usr/bin/google-chrome" });
+const browser = await chromium.launch({ headless: true });
 try {
   for (const viewport of [
     { name: "desktop", width: 1280, height: 800 },
@@ -15,6 +15,18 @@ try {
     });
     await page.goto("http://127.0.0.1:4173", { waitUntil: "networkidle" });
     await page.getByText("Deskbot", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Разрешения" }).click();
+    const inventorySwitch = page.getByRole("switch", { name: "Показывать LLM установленные приложения" });
+    await inventorySwitch.waitFor();
+    assert.equal(await inventorySwitch.getAttribute("aria-checked"), "false");
+    await inventorySwitch.click();
+    assert.equal(await inventorySwitch.getAttribute("aria-checked"), "true");
+    await page.getByText("Это разрешение раскрывает названия и описания", { exact: false }).waitFor();
+    await page.getByRole("button", { name: "Коннекты" }).click();
+    await page.getByText("Активных подключений нет.", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Логи" }).click();
+    await page.getByText("Записей аудита нет.", { exact: true }).waitFor();
+    assert.equal(await page.getByText("undefined", { exact: true }).count(), 0);
     for (const label of ["Статус", "Разрешения", "Коннекты", "Логи"]) {
       await page.getByRole("button", { name: label }).click();
     }

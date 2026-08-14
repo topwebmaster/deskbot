@@ -5,12 +5,21 @@ import type {
   ControlClient,
   DeskbotStatus,
   EnablementResult,
+  InventoryConsentState,
   PermissionRule,
 } from "./types";
 
 export class TauriControlClient implements ControlClient {
   status(): Promise<DeskbotStatus> {
     return invoke("control_status");
+  }
+
+  inventoryConsent(): Promise<InventoryConsentState> {
+    return invoke("control_get_inventory_consent");
+  }
+
+  setInventoryConsent(enabled: boolean): Promise<InventoryConsentState> {
+    return invoke("control_set_inventory_consent", { enabled });
   }
 
   listPermissions(): Promise<readonly PermissionRule[]> {
@@ -31,5 +40,27 @@ export class TauriControlClient implements ControlClient {
 
   enableIntegration(): Promise<EnablementResult> {
     return invoke("control_enable_integration");
+  }
+
+  async listInstalledApps(): Promise<readonly import("./types").InstalledApp[]> {
+    type RawApp = {
+      desktop_id: string;
+      name: string;
+      generic_name?: string;
+      comment?: string;
+      executable?: string;
+      icon?: string;
+      package_type: string;
+    };
+    const rawList = await invoke<RawApp[]>("control_list_installed_applications");
+    return rawList.map((app) => ({
+      desktopId: app.desktop_id,
+      name: app.name,
+      genericName: app.generic_name,
+      comment: app.comment,
+      executable: app.executable,
+      icon: app.icon,
+      packageType: app.package_type as import("./types").InstalledApp["packageType"],
+    }));
   }
 }

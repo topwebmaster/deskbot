@@ -4,6 +4,7 @@ import type {
   ControlClient,
   DeskbotStatus,
   EnablementResult,
+  InventoryConsentState,
   PermissionRule,
 } from "./types";
 
@@ -20,6 +21,7 @@ const initialRules: PermissionRule[] = [
 
 export class MockControlClient implements ControlClient {
   readonly #rules = [...initialRules];
+  #inventoryConsent = false;
 
   async status(): Promise<DeskbotStatus> {
     return {
@@ -34,6 +36,18 @@ export class MockControlClient implements ControlClient {
 
   async listPermissions(): Promise<readonly PermissionRule[]> {
     return this.#rules;
+  }
+
+  async inventoryConsent(): Promise<InventoryConsentState> {
+    return {
+      enabled: this.#inventoryConsent,
+      scope: this.#inventoryConsent ? "installed_inventory" : "authorized_only",
+    };
+  }
+
+  async setInventoryConsent(enabled: boolean): Promise<InventoryConsentState> {
+    this.#inventoryConsent = enabled;
+    return this.inventoryConsent();
   }
 
   async savePermissions(rules: readonly PermissionRule[]): Promise<void> {
@@ -53,5 +67,50 @@ export class MockControlClient implements ControlClient {
       state: "manual_steps_required",
       detail: "Preview mode cannot change operating-system settings.",
     };
+  }
+
+  async listInstalledApps(): Promise<readonly import("./types").InstalledApp[]> {
+    return [
+      {
+        desktopId: "org.gnome.Calculator.desktop",
+        name: "Calculator",
+        genericName: "Calculator",
+        comment: "Perform arithmetic calculations",
+        executable: "/usr/bin/gnome-calculator",
+        packageType: "deb",
+      },
+      {
+        desktopId: "firefox_firefox.desktop",
+        name: "Firefox Web Browser",
+        genericName: "Web Browser",
+        comment: "Browse the Web",
+        executable: "/snap/bin/firefox",
+        packageType: "snap",
+      },
+      {
+        desktopId: "org.videolan.VLC.desktop",
+        name: "VLC Media Player",
+        genericName: "Media Player",
+        comment: "Read, capture and play streams",
+        executable: "/usr/bin/flatpak",
+        packageType: "flatpak",
+      },
+      {
+        desktopId: "obsidian.desktop",
+        name: "Obsidian",
+        genericName: "Knowledge Base",
+        comment: "Markdown notes and knowledge graph",
+        executable: "/home/user/Applications/Obsidian.AppImage",
+        packageType: "appimage",
+      },
+      {
+        desktopId: "wine-notepad.desktop",
+        name: "Notepad++ (Wine)",
+        genericName: "Text Editor",
+        comment: "Wine Windows Program",
+        executable: "wine",
+        packageType: "wine",
+      },
+    ];
   }
 }

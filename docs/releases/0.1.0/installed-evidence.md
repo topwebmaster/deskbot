@@ -1,52 +1,67 @@
 # Installed evidence
 
-Status: development-host installation verified on Ubuntu 26.04 amd64 and GNOME
-Shell 50.1 on 2026-08-13. Clean-image acceptance remains pending.
+Status: the final executable payload is installed and verified on the Ubuntu
+26.04 amd64 development host with GNOME Shell 50.1 on 2026-08-14. The final
+`.deb` differs only in closeout documentation; its PolicyKit-mediated reinstall
+timed out before `dpkg` started. Clean-image acceptance remains pending.
 
-- PolicyKit/apt installed `deskbot 0.1.0 amd64` and `dpkg-query` reports
-  `install ok installed`.
-- `/usr/bin/deskbot`, `/usr/bin/deskbot-mcp`, `/usr/libexec/deskbotd`, the
-  GNOME extension, desktop entry, documentation, and user unit are installed.
-- Maintainer scripts did not enable the service, extension, or accessibility.
-- Explicit user consent then enabled toolkit accessibility and the user service.
-- Initial service startup exposed an Ubuntu user-manager incompatibility:
-  `ProtectClock`, `ProtectKernelLogs`, and `ProtectKernelModules` each caused
-  `218/CAPABILITIES`. Each directive was isolated with `systemd-run --user`;
-  the remaining restrictions passed. The three incompatible directives were
-  removed from the package unit after explicit user approval.
-- The final `deskbotd.service` is enabled and active. Both agent and control
-  sockets exist under `/run/user/1000` with mode `0600` and owner `ram`.
-- The installed MCP binary completed `initialize`, exposed seven tools, kept
-  stderr empty, and reached the daemon through its socket.
-- Before the observer was implemented, the installed daemon returned the
-  expected fail-closed `SESSION_LOCKED`; no guard was bypassed. The rebuilt
-  package was then installed with administrator authorization. The installed
-  `/usr/libexec/deskbotd` hash matches the release binary, and the user service
-  runs that installed path without an executable override.
-- The final installed `/usr/bin/deskbot-mcp` completed `initialize`, advertised
-  all seven tools, and called `deskbot_list_applications` through the installed
-  daemon. The result was `ok=true`, `scope=installed_inventory`,
-  `complete=true`, with 167 entries and no keys outside `name`, `generic_name`,
-  `description`, and `launch_alias`.
-- Explicit control-plane consent for full application-name inventory is stored
-  in a per-user systemd drop-in. It does not change the package default and
-  cannot be elevated through MCP arguments.
-- Codex globally registers `deskbot` as stdio `/usr/bin/deskbot-mcp`; the
-  `deskbot-mcp-control` skill is installed and validates under
-  `/home/ram/.agents/skills`.
+Installed artifact:
 
-- The rebuilt panel launched as the installed `/usr/bin/deskbot`, created one
-  focused `Deskbot — Settings` window, and a second launch reused that process.
-  The control request used by the panel returned `ok=true` with `ready` for
-  daemon, GNOME extension, accessibility, session and MCP. Agent and control
-  sockets were owned by the current user with mode `0600`.
-- Installed and release hashes matched for `/usr/bin/deskbot`,
-  `/usr/bin/deskbot-mcp`, and `/usr/libexec/deskbotd` before the final CSS-only
-  panel rebuild; the final package was then reinstalled.
+```text
+deskbot 0.1.0 amd64 — install ok installed
+package digest: recorded in the external .deb.sha256 sidecar
+dpkg -V deskbot: clean
+```
 
-After a normal user-session restart, GNOME Shell 50.1 discovered the system
-extension. `gnome-extensions info deskbot@deskbot` reports `Enabled: Yes` and
-`State: ACTIVE`; the private Shell D-Bus snapshot and focus activation were
-verified. A module already loaded by Shell may retain its previous JavaScript
-code across disable/enable; the package contains the corrected source and no
-unsafe Wayland Shell restart was attempted.
+- `/usr/bin/deskbot`, `/usr/bin/deskbot-mcp`, `/usr/libexec/deskbotd`,
+  `/usr/libexec/deskbot-atspi-worker`, the GNOME extension, desktop entry,
+  icons, current documentation and user unit are installed.
+- The installed four executable hashes match the package hashes recorded in
+  [package evidence](package-evidence.md).
+- `deskbotd.service` is active; toolkit accessibility is true; GNOME reports
+  `deskbot@deskbot` enabled and `ACTIVE`.
+- Agent and control sockets are owned by the current user with mode `0600`.
+  The isolated worker is executable with mode `0755`.
+- The tested Ubuntu user manager rejects `ProtectClock`,
+  `ProtectKernelLogs`, and `ProtectKernelModules` for this user service with
+  `218/CAPABILITIES`; the package omits those three directives and retains the
+  independently passing hardening controls.
+
+The installed control plane completed the inventory-consent sequence
+off → on → restored to the user's prior value. Every response confirmed the
+effective scope, persistence was immediate, and MCP could not supply or widen
+the scope. The final panel exposes this control through its typed explicit
+switch; package installation itself still does not grant broad inventory.
+
+The installed MCP smoke passed through `/usr/bin/deskbot-mcp`:
+
+- MCP `initialize` and `tools/list` returned protocol `2025-06-18` and seven
+  tools with protocol-only stdout;
+- `deskbot_list_applications` returned `installed_inventory`, `complete=true`
+  and 167 safe application entries;
+- `deskbot_launch_app` accepted the allowlisted Calculator alias through GIO;
+- one authorized Calculator window appeared, focus was verified,
+  `deskbot_wait` matched actual focus, and `deskbot_get_state` returned a
+  truthful bounded partial snapshot at the default depth; the separate strict
+  semantic-action gate obtained a complete depth-20 snapshot;
+- the harness refused to reuse a pre-existing Calculator and terminated only
+  its exact executable/PID fixture.
+
+The installed settings application launched from `/usr/bin/deskbot`; one
+`Deskbot — Settings` window was found for PID 1073600. All five health
+components were `ready`. A second launch retained one settings PID/window,
+proving the installed single-instance recovery path rather than creating a
+second blank panel.
+
+Codex registers the MCP server as stdio `/usr/bin/deskbot-mcp`; the
+`deskbot-mcp-control` skill is installed under `/home/ram/.agents/skills`.
+
+Orca 50.2 with AT-SPI2 2.60.4 independently identified
+`PASSWORD_TEXT=40` and `PANEL=39`; this role evidence guards against reading
+protected values or over-redacting ordinary panels.
+
+The installed source file and extension owner boundary are verified, but the
+currently running GNOME Shell may retain an earlier GJS module after
+disable/enable. A fresh Shell/session started after this final package is still
+required to prove evaluation of the packaged JavaScript. No unsafe in-place
+Wayland Shell restart was attempted.

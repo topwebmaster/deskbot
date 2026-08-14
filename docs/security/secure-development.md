@@ -21,6 +21,13 @@ version: 1
   their owning boundary; defaults are not substitutes for hard maxima.
 - Treat a provider timeout, malformed tree, cycle, worker crash, unknown lock,
   and ambiguous identity as expected hostile inputs.
+- A snapshot worker reply is untrusted input: validate its application bus,
+  tree order, parent existence, unique provider token, protected/value
+  invariant, action tags, all counts/fields, exact end-of-frame and total size
+  before issuing refs.
+- Event-derived accessibility state needs a live listener epoch, contiguous
+  local sequence and exact snapshot barrier. Gap, overflow or listener loss
+  invalidates the whole cache; never reconcile by guessing.
 - A platform-specific workaround may return `Unsupported`; it may not weaken a
   core invariant.
 

@@ -67,6 +67,26 @@ pub struct IdentityEvidence {
     pub flatpak_id: Option<String>,
 }
 
+/// Programmatic integration hints for an authorized application.
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub struct AppIntegrationHints {
+    /// Known APIs for this application (e.g. "Telegram Bot API", "TDLib").
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub apis: Vec<String>,
+    /// Known local database / storage paths (e.g. "SQLite in ~/.local/share/...").
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub local_storage: Vec<String>,
+    /// Known CLI tools or subcommands.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub cli_tools: Vec<String>,
+    /// Known D-Bus interfaces.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub dbus_interfaces: Vec<String>,
+    /// Recommended fast path guidance for LLM/agents.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recommended_fast_path: Option<String>,
+}
+
 /// A validated policy candidate before it is inserted into a [`PolicySet`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApplicationPolicy {
@@ -74,6 +94,7 @@ pub struct ApplicationPolicy {
     pub selectors: MatchSelectors,
     pub desktop_id_for_launch: Option<String>,
     pub permissions: BTreeSet<Permission>,
+    pub integration_hints: Option<AppIntegrationHints>,
 }
 
 /// Result deliberately avoids a model-visible `blocked` classification.
@@ -199,6 +220,7 @@ mod tests {
             },
             desktop_id_for_launch: None,
             permissions: BTreeSet::from([Permission::Read]),
+            integration_hints: None,
         }
     }
 

@@ -143,6 +143,8 @@ required input, changing scope/default/bounds, exposing additional desktop-entry
 metadata, or making an item launchable without an existing alias requires a new
 major contract and security RFC.
 
-This document claims no runtime, installed-package, GNOME-live, or release
-evidence. Acceptance remains `planned` until `DB-APPINV-001` and
-`DB-APPINV-010` run on the declared target environment.
+Evidence is tracked outside this normative contract. `DB-APPINV-001` and
+`DB-APPINV-010` passed at source and development-host installed tiers, including
+the bounded 167-entry inventory observation. Clean target VM acceptance remains
+open; see the [acceptance map](../product/acceptance.md) and
+[v0.1 evidence index](../releases/0.1.0/README.md).

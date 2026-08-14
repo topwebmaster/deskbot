@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "deskbot": {
+      "command": "/home/ram/.local/bin/deskbot-mcp",
+      "args": []
+    }
+  }
+}

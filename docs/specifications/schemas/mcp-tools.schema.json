@@ -28,9 +28,9 @@
     "operation": {
       "oneOf": [
         { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "const": "invoke" } } },
-        { "type": "object", "additionalProperties": false, "required": ["type", "text"], "properties": { "type": { "const": "set_text" }, "text": { "type": "string", "maxLength": 4096 } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "text"], "properties": { "type": { "const": "set_text" }, "text": { "type": "string", "maxLength": 4096, "description": "Maximum 4096 UTF-8 encoded bytes; maxLength is an additional code-point bound." } } },
         { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "const": "clear" } } },
-        { "type": "object", "additionalProperties": false, "required": ["type", "value"], "properties": { "type": { "const": "select" }, "value": { "type": "string", "maxLength": 4096 } } }
+        { "type": "object", "additionalProperties": false, "required": ["type", "value"], "properties": { "type": { "const": "select" }, "value": { "type": "string", "maxLength": 4096, "description": "Maximum 4096 UTF-8 encoded bytes; maxLength is an additional code-point bound." } } }
       ]
     },
     "interact": {
@@ -60,7 +60,34 @@
       "required": ["window_id", "condition"],
       "properties": {
         "window_id": { "$ref": "#/$defs/window_id" },
-        "condition": { "type": "object", "minProperties": 1, "maxProperties": 1 },
+        "condition": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["focused"],
+              "properties": { "focused": { "type": "boolean" } }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["minimized"],
+              "properties": { "minimized": { "type": "boolean" } }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["title_equals"],
+              "properties": { "title_equals": { "type": "string", "minLength": 1, "maxLength": 4096, "description": "Maximum 4096 UTF-8 encoded bytes; maxLength is an additional code-point bound." } }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["window_unavailable"],
+              "properties": { "window_unavailable": { "type": "boolean" } }
+            }
+          ]
+        },
         "timeout_ms": { "type": "integer", "minimum": 1, "maximum": 30000 }
       }
     }

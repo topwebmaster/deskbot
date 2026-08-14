@@ -16,6 +16,10 @@ const INTERFACE_XML = `
       <arg name="window_id" type="s" direction="in"/>
       <arg name="focused" type="b" direction="out"/>
     </method>
+    <method name="CaptureWindow">
+      <arg name="window_id" type="s" direction="in"/>
+      <arg name="image_png_base64" type="s" direction="out"/>
+    </method>
     <signal name="WindowAdded"><arg name="window_json" type="s"/></signal>
     <signal name="WindowChanged"><arg name="window_json" type="s"/></signal>
     <signal name="WindowRemoved"><arg name="window_id" type="s"/></signal>
@@ -156,6 +160,15 @@ export default class DeskbotExtension extends Extension {
             return;
         }
 
+        if (window.minimized) {
+            window.unminimize();
+        }
+        const ws = window.get_workspace();
+        if (ws && ws !== global.workspace_manager.get_active_workspace()) {
+            ws.activate(global.get_current_time());
+        }
+        window.activate(global.get_current_time());
+        window.raise();
         Main.activateWindow(window);
         const started = GLib.get_monotonic_time();
         GLib.timeout_add(GLib.PRIORITY_DEFAULT, FOCUS_VERIFY_INTERVAL_MS, () => {
@@ -169,6 +182,49 @@ export default class DeskbotExtension extends Extension {
                 return GLib.SOURCE_REMOVE;
             }
             return GLib.SOURCE_CONTINUE;
+        });
+    }
+
+    CaptureWindowAsync([windowId], invocation) {
+        const window = this._windows.get(windowId);
+        if (!window || !eligible(window)) {
+            invocation.return_dbus_error('dev.deskbot.Error.TargetUnavailable', 'target is unavailable');
+            return;
+        }
+
+        const rect = window.get_frame_rect();
+        const screenshot = new Shell.Screenshot();
+        const tempPath = GLib.build_filenamev([GLib.get_tmp_dir(), `deskbot-cap-${GLib.uuid_string_random()}.png`]);
+        const file = Gio.File.new_for_path(tempPath);
+        let stream;
+        try {
+            stream = file.replace(null, false, Gio.FileCreateFlags.NONE, null);
+        } catch (error) {
+            invocation.return_dbus_error('dev.deskbot.Error.CaptureFailed', String(error.message || error));
+            return;
+        }
+
+        screenshot.screenshot_area(rect.x, rect.y, rect.width, rect.height, stream, (_obj, res) => {
+            try {
+                try { stream.close(null); } catch (_) {}
+                const [success] = screenshot.screenshot_area_finish(res);
+                if (!success) {
+                    try { file.delete(null); } catch (_) {}
+                    invocation.return_dbus_error('dev.deskbot.Error.CaptureFailed', 'screenshot area capture failed');
+                    return;
+                }
+                const [ok, bytes] = file.load_contents(null);
+                try { file.delete(null); } catch (_) {}
+                if (!ok) {
+                    invocation.return_dbus_error('dev.deskbot.Error.CaptureFailed', 'failed to read screenshot file');
+                    return;
+                }
+                const base64 = GLib.base64_encode(bytes);
+                invocation.return_value(new GLib.Variant('(s)', [base64]));
+            } catch (error) {
+                try { file.delete(null); } catch (_) {}
+                invocation.return_dbus_error('dev.deskbot.Error.CaptureFailed', String(error.message || error));
+            }
         });
     }
 

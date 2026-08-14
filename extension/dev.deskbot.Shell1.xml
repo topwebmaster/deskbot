@@ -8,6 +8,10 @@
       <arg name="window_id" type="s" direction="in"/>
       <arg name="focused" type="b" direction="out"/>
     </method>
+    <method name="CaptureWindow">
+      <arg name="window_id" type="s" direction="in"/>
+      <arg name="image_png_base64" type="s" direction="out"/>
+    </method>
     <signal name="WindowAdded">
       <arg name="window_json" type="s"/>
     </signal>

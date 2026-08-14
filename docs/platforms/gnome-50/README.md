@@ -24,8 +24,10 @@ enabled extension generates a new random provider epoch.
 `dev.deskbot.Shell` is not trusted merely because that well-known name exists.
 The Rust adapter resolves both `dev.deskbot.Shell` and `org.gnome.Shell` through
 `org.freedesktop.DBus.GetNameOwner` and accepts the provider only when both
-names have the same unique owner. Unix process identity and allowlist matching
-remain daemon responsibilities.
+names have the same unique owner. This equality is checked before and after
+every snapshot and activation request, so a name-owner transition during an
+operation fails closed. Unix process identity and allowlist matching remain
+daemon responsibilities.
 
 GNOME metadata is evidence, not authorization:
 
@@ -83,6 +85,60 @@ Zero candidates are temporarily unavailable. Multiple candidates are
 ambiguous. Missing PID/title fallback evidence is unsupported. Geometry,
 window order, fuzzy titles and a "best" candidate are never used. The daemon
 must still bind before reading an accessibility tree or acting.
+
+Candidate discovery completeness is part of the GNOME binding precondition.
+An exact Mutter bus-name/object-path hint may bind when discovery is partial:
+the object reference itself is authoritative and unrelated omitted
+applications cannot create a second equal reference. PID plus title is only a
+verified fallback when discovery is complete for applications that could be
+the target. The provider first obtains each application root's PID from the
+AT-SPI D-Bus daemon. A root with a known different PID is excluded without
+walking its children and cannot make target discovery incomplete. A same-PID
+root that cannot be enumerated, an unknown-PID root, or the candidate bound
+being reached still closes the fallback as temporarily unavailable. Missing
+target PID or title remains unsupported rather than being invented or retried
+as weaker evidence.
+
+### AT-SPI candidate discovery contract
+
+On GNOME 50 the AT-SPI bus address is returned by
+`org.a11y.Bus.GetAddress()` at `/org/a11y/bus` on the user session bus. The
+candidate provider reads
+`org.a11y.atspi.Accessible.GetChildren()` from
+`org.a11y.atspi.Registry:/org/a11y/atspi/accessible/root`; each returned
+application reference is queried for its accessible children. Candidate PID is
+obtained from `org.freedesktop.DBus.GetConnectionUnixProcessID` on that AT-SPI
+bus, while top-level title and role come from the object's
+`org.a11y.atspi.Accessible` interface. Unique bus names and object paths are
+runtime-only values and must never be persisted or exposed through MCP.
+
+A live native-Wayland Calculator observation on Ubuntu 26.04 / GNOME 50.1
+produced one window with PID `676503` and title `Calculator`, and one AT-SPI
+top-level with the same PID and exact title and role `window`. Mutter did not
+publish its accessibility hint pair in that run, so this observation proves
+the verified fallback mechanism, not authoritative binding. The observed
+unique bus name and generated object UUID were deliberately not recorded as a
+portable fixture because both change between processes.
+
+The installed candidate later completed a strict native-Wayland MCP E2E using
+a separately tracked Calculator: complete snapshot, semantic `invoke` of the
+unique `7` button, result textbox change to `7` in a newer generation, stale
+ref rejection without a second effect, and exact PID/start-time teardown. This
+is live evidence for the verified fallback on that fixture, not for the
+authoritative hint path or every Wayland application.
+
+A deterministic XWayland Calculator fixture also completed the full
+inventory, verified-fallback binding, bounded snapshot, semantic action, and
+stale-generation negative path. A same-version Snap Firefox fixture exposed a
+same-PID AT-SPI application root but denied `GetChildren`, so Firefox remains
+honestly unsupported for accessibility on that image. See
+[the dated live evidence](live-evidence-2026-08-14.md) for exact scope and
+reproduction commands.
+
+A separate uniquely titled X11 fixture live-verified create, reconciled
+change, focus confirmation, minimize, workspace, title, remove, monotonic
+revision, and all four invalidation signal families. Signal counts are not
+contractual; the full snapshot remains authoritative.
 
 ## Private D-Bus contract
 

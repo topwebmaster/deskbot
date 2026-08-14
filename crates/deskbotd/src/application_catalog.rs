@@ -5,6 +5,7 @@ use deskbot_core::{
 };
 use deskbot_protocol::{ApplicationCatalogScope, ListApplicationsOutput, PublicApplication};
 use gio::prelude::AppInfoExt;
+use std::collections::HashSet;
 
 /// Exact operator opt-in for development until the control-plane setting is wired.
 pub const DISCLOSURE_ENV: &str = "DESKBOT_DISCLOSE_INSTALLED_APPLICATIONS";
@@ -60,6 +61,46 @@ pub fn list_applications(
     list_applications_from_candidates(enumerate_gio_candidates(), policy, disclosure)
 }
 
+/// Resolve an exact launch-authorized alias and dispatch its XDG desktop entry
+/// through GIO. MCP never supplies a path, command, URI, argv, or environment.
+pub fn launch_alias(policy: &PolicySet, alias: &str) -> Result<(), CatalogError> {
+    let rule = policy
+        .rules()
+        .iter()
+        .find(|rule| {
+            rule.alias == alias && rule.permissions.contains(&deskbot_core::Permission::Launch)
+        })
+        .ok_or(CatalogError::InvalidDesktopId)?;
+    let desktop_id = rule
+        .desktop_id_for_launch
+        .as_deref()
+        .ok_or(CatalogError::InvalidDesktopId)?;
+    let visible_ids = gio::AppInfo::all()
+        .into_iter()
+        .filter(AppInfoExt::should_show)
+        .filter_map(|app| app.id().map(|id| id.to_string()))
+        .collect::<HashSet<_>>();
+    if !visible_ids.contains(desktop_id) {
+        return Err(CatalogError::InvalidDesktopId);
+    }
+    let application = gio::DesktopAppInfo::new(desktop_id).ok_or(CatalogError::InvalidDesktopId)?;
+    application
+        .launch(&[], None::<&gio::AppLaunchContext>)
+        .map_err(|_| CatalogError::InvalidDesktopId)
+}
+
+fn map_hints(
+    hints: Option<deskbot_core::AppIntegrationHints>,
+) -> Option<deskbot_protocol::IntegrationHints> {
+    hints.map(|h| deskbot_protocol::IntegrationHints {
+        apis: h.apis,
+        local_storage: h.local_storage,
+        cli_tools: h.cli_tools,
+        dbus_interfaces: h.dbus_interfaces,
+        recommended_fast_path: h.recommended_fast_path,
+    })
+}
+
 fn list_applications_from_candidates(
     candidates: impl IntoIterator<Item = CatalogCandidate>,
     policy: &PolicySet,
@@ -75,6 +116,7 @@ fn list_applications_from_candidates(
                 generic_name: application.generic_name,
                 description: application.description,
                 launch_alias: application.launch_alias,
+                integration_hints: map_hints(application.integration_hints),
             })
             .collect(),
         scope: match disclosure {
@@ -100,6 +142,7 @@ mod tests {
             },
             desktop_id_for_launch: Some("org.gnome.Calculator.desktop".into()),
             permissions: BTreeSet::from([Permission::Launch]),
+            integration_hints: None,
         }])
         .unwrap()
     }

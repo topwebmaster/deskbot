@@ -23,11 +23,12 @@ where
     T: DeserializeOwned,
 {
     let mut length = [0_u8; 4];
-    match reader.read_exact(&mut length).await {
+    match reader.read(&mut length[..1]).await {
+        Ok(0) => return Ok(None),
         Ok(_) => {}
-        Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => return Ok(None),
         Err(error) => return Err(error.into()),
     }
+    reader.read_exact(&mut length[1..]).await?;
     let length = u32::from_be_bytes(length) as usize;
     if length > MAX_FRAME_BYTES {
         return Err(FrameError::TooLarge {
@@ -87,6 +88,15 @@ mod tests {
         assert!(matches!(
             read_frame::<_, Example>(&mut source).await,
             Err(FrameError::TooLarge { .. })
+        ));
+    }
+
+    #[tokio::test]
+    async fn partial_length_prefix_is_not_a_clean_eof() {
+        let mut source = [0_u8, 0].as_slice();
+        assert!(matches!(
+            read_frame::<_, Example>(&mut source).await,
+            Err(FrameError::Io(error)) if error.kind() == io::ErrorKind::UnexpectedEof
         ));
     }
 }

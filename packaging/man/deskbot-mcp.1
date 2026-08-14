@@ -1,0 +1,21 @@
+.TH DESKBOT-MCP 1 "August 2026" "Deskbot 0.1.0" "User Commands"
+.SH NAME
+deskbot-mcp \- Deskbot MCP stdio adapter
+.SH SYNOPSIS
+.B deskbot-mcp
+.SH DESCRIPTION
+.B deskbot-mcp
+serves Model Context Protocol messages on standard input and standard output
+and connects to the current user's Deskbot agent socket. Standard output is
+reserved for MCP protocol frames.
+.PP
+The adapter exposes only the operations authorized by the daemon. Application
+launch uses policy aliases; UI actions use semantic accessibility operations
+advertised by a current snapshot. It does not accept coordinates, arbitrary
+commands, paths, argument vectors, URIs, or environment variables.
+.SH FILES
+.TP
+.I $XDG_RUNTIME_DIR/deskbot.sock
+Same-user Deskbot agent socket.
+.SH SEE ALSO
+.BR deskbot (1)

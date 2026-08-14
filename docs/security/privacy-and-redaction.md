@@ -49,6 +49,20 @@ protected node therefore has `value = None` because no read occurred, not
 because a secret was read and later replaced. Protected nodes may still publish
 `set_text` when policy grants `act`.
 
+On Linux, the D-Bus transport marks the normative AT-SPI
+`ATSPI_ROLE_PASSWORD_TEXT` numeric role as protected. It checks that role both
+while describing a node and again immediately before any `Text.GetText` call,
+so a provider cannot race metadata and value access by changing an ordinary
+entry into password text. `clear` uses `EditableText.SetTextContents("")` and
+never reads the old value. Password fields may accept `set_text`, but the
+payload and resulting value never enter a snapshot.
+
+For AT-SPI 2.60 the normative numeric value is `40`. Role `39` is `PANEL` and
+must remain ordinary public structure; treating it as password text hides
+application subtrees and makes semantic controls disappear. The regression
+suite pins both constants and the isolated snapshot decoder independently
+rejects any worker reply that combines `protected=true` with a value.
+
 Sensitive input uses a non-cloneable, non-serializable wrapper, displays only
 `[REDACTED]` in diagnostics, exposes its bytes through a closure at the provider
 boundary, and zeroizes owned storage on drop. Audit records only
@@ -70,3 +84,23 @@ and scan snapshot/MCP responses, audit files and rotations, journald, stderr,
 GUI logs, diagnostics, panic output, crash artifacts, screenshots, and release
 evidence. The provider fixture also fails the test immediately if its protected
 value read method is called.
+
+The Linux transport uses provider-private `atspi-node-N` tokens. Application
+bus names, object paths, Action indices, and Selection child indices remain in
+the accessibility boundary and are represented to the model only by
+server-issued snapshot/action refs.
+
+The isolated worker receives sensitive `set_text` content only in a private
+length-prefixed stdin payload after its `READY` handshake and the parent's
+second session-epoch check. Sensitive content is never placed in argv,
+environment, the setup frame, worker stderr, or process diagnostics. Worker
+stderr is closed by the parent. The request uses the existing non-cloneable,
+zeroizing `SensitiveText` wrapper until the final stdin write.
+
+Snapshot workers receive no model payload. Their private reply contains
+bounded public fields, provider-private node tokens and exact AT-SPI object
+references for later revalidation. It contains no public ref, MCP request,
+policy selector, native window handle or protected value. The daemon rejects a
+protected value, wrong application bus, duplicate/orphan node, excessive
+field/count, unknown operation tag, trailing bytes or oversized reply before
+issuing any model-visible capability.

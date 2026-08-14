@@ -1,10 +1,10 @@
 Package: deskbot
 Version: @VERSION@
 Architecture: @ARCH@
-Maintainer: Deskbot maintainers
+Maintainer: Deskbot maintainers <maintainers@deskbot.dev>
 Section: utils
 Priority: optional
-Depends: libwebkit2gtk-4.1-0, libgtk-3-0 | libgtk-3-0t64, libappindicator3-1, at-spi2-core, dbus-user-session, gnome-shell (>= 50), gnome-shell (<< 51)
+Depends: libc6, libwebkit2gtk-4.1-0, libgtk-3-0 | libgtk-3-0t64, libappindicator3-1, at-spi2-core, dbus-user-session, gnome-shell (>= 50), gnome-shell (<< 51)
 Description: Local semantic desktop control for MCP clients
  Deskbot exposes explicitly allowlisted application interfaces through
  semantic accessibility APIs. Installation does not enable the daemon,
