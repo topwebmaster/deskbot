@@ -10,7 +10,6 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="License: Apache-2.0"></a>
-  <a href=".github/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/mcp-deskbot/deskbot/ci.yml?branch=main" alt="CI Status"></a>
   <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-1.97%2B-orange.svg" alt="Rust Edition 2024"></a>
   <a href="https://modelcontextprotocol.io/"><img src="https://img.shields.io/badge/MCP-Standard-purple.svg" alt="Model Context Protocol"></a>
   <a href="https://gnome.org"><img src="https://img.shields.io/badge/Platform-Linux%20%2F%20GNOME-green.svg" alt="Linux / GNOME"></a>
@@ -128,7 +127,7 @@ sudo dpkg -i dist/deskbot_0.1.0_amd64.deb
 
 ```bash
 # Clone the repository
-git clone https://github.com/mcp-deskbot/deskbot.git
+git clone https://github.com/topwebmaster/deskbot.git
 cd deskbot
 
 # Build all Rust backend binaries
