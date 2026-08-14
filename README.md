@@ -1,7 +1,7 @@
-# Deskbot
+# Botwarden
 
 <p align="center">
-  <img src="packaging/desktop/deskbot.svg" alt="Deskbot Logo" width="128" height="128">
+  <img src="packaging/desktop/deskbot.svg" alt="Botwarden Logo" width="128" height="128">
 </p>
 
 <p align="center">
@@ -19,14 +19,14 @@
 
 ## 🌟 Overview
 
-**Deskbot** provides a robust, native, and secure desktop automation boundary for Large Language Models (LLMs) and AI agents running on Linux (GNOME / Wayland / XWayland).
+**Botwarden** provides a robust, native, and secure desktop automation boundary for Large Language Models (LLMs) and AI agents running on Linux (GNOME / Wayland / XWayland).
 
-Unlike conventional automation bots that rely on fragile screen-scraping, OCR, or blind coordinate-based mouse/keyboard injection, Deskbot leverages **Linux AT-SPI accessibility semantic trees** and native desktop window management. This allows AI agents to inspect, understand, and interact with desktop applications deterministically—with full awareness of UI widgets, states, labels, and roles.
+Unlike conventional automation bots that rely on fragile screen-scraping, OCR, or blind coordinate-based mouse/keyboard injection, Botwarden leverages **Linux AT-SPI accessibility semantic trees** and native desktop window management. This allows AI agents to inspect, understand, and interact with desktop applications deterministically—with full awareness of UI widgets, states, labels, and roles.
 
 ### 🛡️ Core Security Principles
 
-Deskbot was architected around a strict **fail-closed, least-privilege security model**:
-* **Zero Synthetic Mouse/Keyboard Injections**: Interactions execute solely via verified AT-SPI action handles; Deskbot never simulates blind OS-level keystrokes or pointer clicks.
+Botwarden was architected around a strict **fail-closed, least-privilege security model**:
+* **Zero Synthetic Mouse/Keyboard Injections**: Interactions execute solely via verified AT-SPI action handles; Botwarden never simulates blind OS-level keystrokes or pointer clicks.
 * **Fail-Closed Session Gate**: Automatically locks all automation access when the user's screen is locked (via `systemd-logind` / GNOME Shell). If the workstation is locked, agent requests immediately fail closed and background workers are terminated.
 * **Protected Field Redaction**: Passwords, PINs, and sensitive values (e.g. `PASSWORD_TEXT` roles) are never transmitted to LLM context or stored in logs.
 * **PID & Window Boundary Enforcement**: Operations are strictly scoped to user-authorized processes and specific window IDs.
@@ -42,7 +42,7 @@ graph TD
         LLM[AI Assistant / MCP Client]
     end
 
-    subgraph Deskbot["Deskbot Desktop Stack"]
+    subgraph Botwarden["Botwarden Desktop Stack"]
         MCP["deskbot-mcp<br/>(Standard I/O JSON-RPC)"]
         Daemon["deskbotd<br/>(Daemon & Security Core)"]
         UI["deskbot-desktop<br/>(Tauri + React Control Panel)"]
@@ -84,7 +84,7 @@ graph TD
 
 ## 🛠️ MCP Tools Reference
 
-Deskbot exposes the standard Model Context Protocol tool suite to connected AI assistants:
+Botwarden exposes the standard Model Context Protocol tool suite to connected AI assistants:
 
 | Tool | Description |
 |---|---|
@@ -127,8 +127,8 @@ sudo dpkg -i dist/deskbot_0.1.0_amd64.deb
 
 ```bash
 # Clone the repository
-git clone https://github.com/topwebmaster/deskbot.git
-cd deskbot
+git clone https://github.com/topwebmaster/botwarden.git
+cd botwarden
 
 # Build all Rust backend binaries
 cargo build --release --workspace
@@ -144,7 +144,7 @@ cd ..
 
 ## 🔌 Connecting to AI MCP Clients
 
-Deskbot can be used directly as an MCP server with any MCP-compatible AI client (Claude Desktop, Antigravity, Cursor, LibreChat, Open-WebUI, etc.).
+Botwarden can be used directly as an MCP server with any MCP-compatible AI client (Claude Desktop, Antigravity, Cursor, LibreChat, Open-WebUI, etc.).
 
 ### Claude Desktop Configuration
 
@@ -153,7 +153,7 @@ Add the following to your `claude_desktop_config.json` (located at `~/.config/Cl
 ```json
 {
   "mcpServers": {
-    "deskbot": {
+    "botwarden": {
       "command": "deskbot-mcp",
       "args": []
     }
@@ -166,8 +166,8 @@ If running from source without installing system-wide:
 ```json
 {
   "mcpServers": {
-    "deskbot": {
-      "command": "/path/to/deskbot/target/release/deskbot-mcp",
+    "botwarden": {
+      "command": "/path/to/botwarden/target/release/deskbot-mcp",
       "args": []
     }
   }
@@ -176,7 +176,7 @@ If running from source without installing system-wide:
 
 ---
 
-## 🖥️ Running Deskbot
+## 🖥️ Running Botwarden
 
 1. **Start the Background Service**:
    ```bash
@@ -200,7 +200,7 @@ If running from source without installing system-wide:
 
 ## 🧪 Testing and Verification
 
-Deskbot has a comprehensive test suite covering unit tests, security invariant contracts, packaging, documentation traceability, and browser E2E tests:
+Botwarden has a comprehensive test suite covering unit tests, security invariant contracts, packaging, documentation traceability, and browser E2E tests:
 
 ```bash
 # Run all Rust unit and integration tests
@@ -244,4 +244,4 @@ Please note that this project is released with a [Contributor Code of Conduct](C
 
 ## 📄 License
 
-Deskbot is open source software licensed under the [Apache License, Version 2.0](LICENSE).
+Botwarden is open source software licensed under the [Apache License, Version 2.0](LICENSE).

@@ -17,9 +17,9 @@ version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
 rust-version = "1.97"
-authors = ["Deskbot Contributors"]
-repository = "https://github.com/topwebmaster/deskbot"
-homepage = "https://deskbot.dev"
+authors = ["Botwarden Contributors"]
+repository = "https://github.com/topwebmaster/botwarden"
+homepage = "https://botwarden.dev"
 description = "Secure Linux desktop automation daemon and Model Context Protocol (MCP) server for AI assistants"
 readme = "README.md"
 

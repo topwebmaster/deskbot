@@ -1,6 +1,6 @@
-# Contributing to Deskbot
+# Contributing to Botwarden
 
-Thank you for your interest in contributing to Deskbot! We welcome contributions from developers, researchers, and security practitioners.
+Thank you for your interest in contributing to Botwarden! We welcome contributions from developers, researchers, and security practitioners.
 
 ## Code of Conduct
 
@@ -10,7 +10,7 @@ All contributors and participants are expected to adhere to our [Code of Conduct
 
 ## Architectural Invariants & Ownership
 
-Deskbot maintains strict security boundaries and contracts across the entire codebase. When submitting contributions, you must respect the following invariant rules:
+Botwarden maintains strict security boundaries and contracts across the entire codebase. When submitting contributions, you must respect the following invariant rules:
 
 1. **No Synthetic Raw Keystrokes or Pointer Events**:
    Never introduce synthetic input injection (such as simulating raw X11/Wayland keyboard presses or mouse clicks). All interactions must be performed semantically via Linux AT-SPI accessibility actions.
@@ -39,8 +39,8 @@ Deskbot maintains strict security boundaries and contracts across the entire cod
 
 ```bash
 # Clone the repository
-git clone https://github.com/mcp-deskbot/deskbot.git
-cd deskbot
+git clone https://github.com/topwebmaster/botwarden.git
+cd botwarden
 
 # Build all Rust crates
 cargo build --workspace

@@ -2,20 +2,20 @@
 
 ## Reporting Security Vulnerabilities
 
-The Deskbot team takes security vulnerabilities seriously. If you believe you have found a security issue in Deskbot, please **do not report it through a public GitHub issue**.
+The Botwarden team takes security vulnerabilities seriously. If you believe you have found a security issue in Botwarden, please **do not report it through a public GitHub issue**.
 
 Instead, please report security issues through one of the following private channels:
-- Send an encrypted or secure email to the security maintainers: `security@deskbot.dev` (or open a private GitHub Security Advisory).
+- Send an encrypted or secure email to the security maintainers: `security@botwarden.dev` (or open a private GitHub Security Advisory).
 - Provide a detailed description of the vulnerability, reproduction steps, affected versions, and potential impact.
 
 We will acknowledge receipt of your report within 48 hours and work with you to remediate and publish a CVE / advisory in a coordinated disclosure.
 
 ## Security Architecture & Invariants
 
-Deskbot is built from the ground up on the principle of **least privilege, fail-closed design, and strong process isolation**:
+Botwarden is built from the ground up on the principle of **least privilege, fail-closed design, and strong process isolation**:
 
 1. **No Synthetic Raw Keystrokes or Clicks**:
-   Deskbot never generates synthetic low-level X11/Wayland input events. All interactions occur via verified Linux AT-SPI accessibility semantic tree actions.
+   Botwarden never generates synthetic low-level X11/Wayland input events. All interactions occur via verified Linux AT-SPI accessibility semantic tree actions.
 2. **Fail-Closed Session Gate**:
    When the desktop session is locked (via systemd-logind or GNOME Shell lock screen), all agent operations immediately fail closed, in-flight background worker processes are terminated, and cached states are purged.
 3. **Protected Data & Password Redaction**:
